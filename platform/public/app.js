@@ -708,6 +708,104 @@
     });
   }
 
+  /* ============================== 找回密码页 ============================== */
+
+  async function pageForgot() {
+    var requestForm = $('#requestForm');
+    var resetForm = $('#resetForm');
+    if (!requestForm && !resetForm) return;
+
+    var tabs = document.querySelectorAll('.auth-tabs .tab');
+    var panels = { request: requestForm, reset: resetForm };
+
+    function switchTab(key) {
+      Array.prototype.forEach.call(tabs, function (t) {
+        t.classList.toggle('active', t.getAttribute('data-tab') === key);
+      });
+      Object.keys(panels).forEach(function (k) {
+        if (panels[k]) panels[k].hidden = k !== key;
+      });
+      showAlert('#alertSlot', '');
+    }
+
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.addEventListener('click', function () {
+        switchTab(t.getAttribute('data-tab'));
+      });
+    });
+
+    /* ① 提交申请 */
+    if (requestForm) {
+      requestForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        showAlert('#alertSlot', '');
+        var identifier = $('#reqIdentifier').value.trim();
+        if (!identifier) {
+          showAlert('#alertSlot', '请输入用户名或注册邮箱');
+          return;
+        }
+        var button = $('#requestBtn');
+        setBusy(button, true, '提交中…');
+        try {
+          var res = await api('/api/auth/forgot', {
+            method: 'POST',
+            json: { identifier: identifier },
+          });
+          showAlert('#alertSlot', res.message || '申请已提交，请联系管理员获取重置码', 'ok');
+          setBusy(button, false);
+          $('#resetIdentifier').value = identifier;
+          setTimeout(function () {
+            switchTab('reset');
+          }, 1400);
+        } catch (err) {
+          showAlert('#alertSlot', err.message);
+          setBusy(button, false);
+        }
+      });
+    }
+
+    /* ② 凭码重置 */
+    if (resetForm) {
+      resetForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        showAlert('#alertSlot', '');
+        var identifier = $('#resetIdentifier').value.trim();
+        var code = $('#resetCode').value.trim().toUpperCase();
+        var password = $('#resetPassword').value;
+
+        if (!identifier) {
+          showAlert('#alertSlot', '请输入用户名或注册邮箱');
+          return;
+        }
+        if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+          showAlert('#alertSlot', '重置码格式不正确（8 位字母数字）');
+          return;
+        }
+        if (password.length < 8) {
+          showAlert('#alertSlot', '新密码至少 8 个字符');
+          return;
+        }
+
+        var button = $('#resetBtn');
+        setBusy(button, true, '重置中…');
+        try {
+          var res = await api('/api/auth/reset', {
+            method: 'POST',
+            json: { identifier: identifier, code: code, password: password },
+          });
+          showAlert('#alertSlot', res.message || '密码已重置，即将跳转登录…', 'ok');
+          setBusy(button, false);
+          setTimeout(function () {
+            window.location.replace('/login');
+          }, 1600);
+        } catch (err) {
+          showAlert('#alertSlot', err.message);
+          setBusy(button, false);
+        }
+      });
+    }
+  }
+
   /* ============================== 注册页 ============================== */
 
   async function pageRegister() {
@@ -2046,6 +2144,7 @@
       { key: 'users', label: '用户审核' },
       { key: 'submissions', label: '全部提交' },
       { key: 'libraries', label: '所有库' },
+      { key: 'resets', label: '密码找回' },
     ];
     var tabBar = el('div', { class: 'tabs admin-tabs', role: 'tablist' });
     var tabButtons = {};
@@ -2148,10 +2247,58 @@
         librariesHolder,
       ]
     );
+
+    /* -------- Tab 4：密码找回申请 -------- */
+    var resetsHolder = el('div', { id: 'adminResets' }, [
+      el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    var resetStatusTabs = [
+      { key: 'pending', label: '待处理' },
+      { key: 'issued', label: '已发码' },
+      { key: 'all', label: '全部' },
+    ];
+    var activeResetStatus = 'pending';
+    var resetStatusBar = el('div', { class: 'tabs admin-subtabs' });
+    var resetStatusButtons = {};
+    resetStatusTabs.forEach(function (tab) {
+      var button = el('button', {
+        class: 'tab' + (tab.key === activeResetStatus ? ' active' : ''),
+        type: 'button',
+        text: tab.label,
+      });
+      button.addEventListener('click', function () {
+        activeResetStatus = tab.key;
+        Object.keys(resetStatusButtons).forEach(function (key) {
+          resetStatusButtons[key].classList.toggle('active', key === activeResetStatus);
+        });
+        loadResets();
+      });
+      resetStatusButtons[tab.key] = button;
+      resetStatusBar.appendChild(button);
+    });
+
+    var panelResets = el(
+      'section',
+      { class: 'admin-panel', id: 'adminPanelResets', hidden: true },
+      [
+        el('div', { class: 'section-head' }, [
+          el('h2', { text: '密码找回' }),
+          refreshButton(loadResets),
+        ]),
+        el('p', {
+          class: 'hint',
+          text: '用户点「忘记密码」提交申请后会出现在这里。点「生成重置码」得到 8 位一次性码（10 分钟有效），通过站外渠道发给用户。',
+        }),
+        resetStatusBar,
+        resetsHolder,
+      ]
+    );
+
     panels = {
       users: panelUsers,
       submissions: panelSubmissions,
       libraries: panelLibraries,
+      resets: panelResets,
     };
 
     ADMIN_TABS.forEach(function (tab) {
@@ -2172,6 +2319,7 @@
       if (key === 'users') return loadUsers();
       if (key === 'submissions') return loadSubmissions();
       if (key === 'libraries') return loadAdminLibraries();
+      if (key === 'resets') return loadResets();
       return Promise.resolve();
     }
 
@@ -2201,6 +2349,7 @@
     body.appendChild(panelUsers);
     body.appendChild(panelSubmissions);
     body.appendChild(panelLibraries);
+    body.appendChild(panelResets);
 
     function statusBadge(status) {
       var map = {
@@ -2406,6 +2555,137 @@
       }
     });
 
+    /* -------- Tab 4：密码找回 -------- */
+    async function loadResets() {
+      var holder = $('#adminResets');
+      if (!holder) return;
+      try {
+        var data = await api(
+          '/api/admin/password-resets?status=' + encodeURIComponent(activeResetStatus)
+        );
+        var resets = data.resets || [];
+        clear(holder);
+
+        if (!resets.length) {
+          holder.appendChild(
+            el('div', { class: 'empty', text: '暂无找回申请' })
+          );
+          return;
+        }
+
+        var rows = resets.map(function (item) {
+          var statusMap = {
+            pending: { className: 'badge warn', text: '待处理' },
+            issued: { className: 'badge accent', text: '已发码' },
+            used: { className: 'badge ok', text: '已使用' },
+            expired: { className: 'badge', text: '已过期' },
+          };
+          var badge = statusMap[item.status] || { className: 'badge', text: item.status };
+
+          var actions = el('div', { class: 'admin-reset-actions' });
+
+          if (item.status === 'pending' || item.status === 'issued') {
+            var codeBtn = el('button', {
+              class: 'btn sm primary',
+              type: 'button',
+              text: item.status === 'issued' ? '重新发码' : '生成重置码',
+            });
+            codeBtn.addEventListener('click', async function () {
+              setBusy(codeBtn, true, '生成中…');
+              try {
+                var res = await api(
+                  '/api/admin/password-resets/' + item.id + '/code',
+                  { method: 'POST' }
+                );
+                // 用弹层展示重置码，方便复制
+                showResetCodeDialog(res);
+                await loadResets();
+              } catch (err) {
+                toast(err.message, true);
+              } finally {
+                setBusy(codeBtn, false);
+              }
+            });
+            actions.appendChild(codeBtn);
+          }
+
+          var delBtn = el('button', {
+            class: 'btn sm ghost danger',
+            type: 'button',
+            text: '删除',
+          });
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('确定删除这条找回申请？')) return;
+            setBusy(delBtn, true, '删除中…');
+            try {
+              await api('/api/admin/password-resets/' + item.id, { method: 'DELETE' });
+              toast('已删除');
+              await loadResets();
+            } catch (err) {
+              toast(err.message, true);
+              setBusy(delBtn, false);
+            }
+          });
+          actions.appendChild(delBtn);
+
+          return [
+            cell(el('span', { text: item.username || '—' })),
+            cell(el('span', { class: 'mono', text: item.email || '—' }), 'wrap'),
+            cell(el('span', { class: 'badge ' + badge.className.split(' ')[1] || '', text: badge.text })),
+            cell(formatDate(item.created_at), 'nowrap'),
+            cell([actions], 'nowrap'),
+          ];
+        });
+
+        holder.appendChild(
+          buildTable(['用户名', '邮箱', '状态', '申请时间', '操作'], rows, '暂无找回申请')
+        );
+      } catch (err) {
+        clear(holder);
+        holder.appendChild(errorBlock(err));
+      }
+    }
+
+    /** 弹层显示一次性重置码（可复制）。 */
+    function showResetCodeDialog(res) {
+      var overlay = el('div', { class: 'modal-overlay' });
+      var codeEl = el('div', { class: 'reset-code-display mono', text: res.code });
+
+      var copyBtn = el('button', { class: 'btn primary', type: 'button', text: '复制重置码' });
+      copyBtn.addEventListener('click', function () {
+        copyText(res.code).then(function (ok) {
+          toast(ok ? '重置码已复制' : '复制失败，请手动选中复制', !ok);
+        });
+      });
+
+      var closeBtn = el('button', { class: 'btn', type: 'button', text: '关闭' });
+      closeBtn.addEventListener('click', function () {
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      });
+
+      var expires = res.expires_at ? new Date(res.expires_at) : null;
+      var expireText = expires
+        ? '有效期至 ' + expires.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        : '10 分钟内有效';
+
+      overlay.appendChild(
+        el('div', { class: 'modal-card card glow-card' }, [
+          el('h2', { text: '一次性重置码' }),
+          el('p', { class: 'hint', text: '通过站外渠道发给用户（QQ/微信等），用户凭码重置密码。' }),
+          codeEl,
+          el('p', { class: 'hint mono', text: expireText }),
+          el('div', { class: 'modal-actions' }, [copyBtn, closeBtn]),
+        ])
+      );
+
+      overlay.addEventListener('click', function (e) {
+        if (e.target === overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      });
+
+      document.body.appendChild(overlay);
+    }
+
+
     async function loadSubmissions() {
       var holder = $('#adminSubmissions');
       if (!holder) return;
@@ -2461,6 +2741,7 @@
   var PAGES = {
     login: pageLogin,
     register: pageRegister,
+    forgot: pageForgot,
     dashboard: pageDashboard,
     library: pageLibrary,
     submit: pageSubmit,

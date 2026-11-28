@@ -118,6 +118,21 @@ db.exec(`
     FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  -- 密码重置申请：用户提交 → 管理员生成一次性重置码 → 用户凭码改密
+  CREATE TABLE IF NOT EXISTS password_resets (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL,
+    identifier  TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    code_hash   TEXT,
+    code_expires_at TEXT,
+    created_at  TEXT NOT NULL,
+    handled_at  TEXT,
+    handled_by  INTEGER,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_sessions_token   ON sessions (token_hash);
   CREATE INDEX IF NOT EXISTS idx_sessions_user    ON sessions (user_id);
   CREATE INDEX IF NOT EXISTS idx_members_library  ON library_members (library_id);
@@ -128,6 +143,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_users_status     ON users (status);
   CREATE INDEX IF NOT EXISTS idx_notes_library    ON library_notes (library_id);
   CREATE INDEX IF NOT EXISTS idx_links_library    ON library_links (library_id);
+  CREATE INDEX IF NOT EXISTS idx_pwreset_status   ON password_resets (status, created_at);
+  CREATE INDEX IF NOT EXISTS idx_pwreset_user     ON password_resets (user_id);
 `);
 
 // 迁移：为已存在的 sessions 表补 ua_hash 列

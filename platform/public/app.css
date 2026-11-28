@@ -146,6 +146,88 @@ textarea { resize: vertical; min-height: 120px; line-height: 1.6; }
 .auth-card .alt { margin-top: 18px; font-size: 13.5px; color: var(--text-2); text-align: center; }
 .auth-card .alt a { color: var(--accent); }
 
+/* ---------- 登录页「忘记密码」 ---------- */
+.login-aux {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 0 14px;
+}
+.login-aux a {
+  font-size: 13px;
+  color: var(--text-2);
+  transition: color var(--dur) var(--ease);
+}
+.login-aux a:hover { color: var(--accent); }
+
+/* ---------- 找回密码页 ---------- */
+.auth-tabs {
+  margin: 0 0 18px;
+  justify-content: stretch;
+}
+.auth-tabs .tab {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+}
+.auth-hint {
+  margin-top: 12px;
+  line-height: 1.6;
+}
+.auth-card .input.mono {
+  font-family: var(--mono);
+}
+
+/* ---------- 重置码弹层 ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.modal-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 26px;
+}
+.modal-card h2 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+}
+.modal-card .hint {
+  margin: 0 0 16px;
+  line-height: 1.6;
+}
+.reset-code-display {
+  padding: 16px;
+  margin: 0 0 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--hairline));
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-align: center;
+  color: var(--accent-strong);
+  user-select: all;
+}
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.modal-actions .btn {
+  flex: 1;
+}
+.admin-reset-actions {
+  display: flex;
+  gap: 8px;
+}
+
 /* ---------- 徽章 ---------- */
 .badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px;
