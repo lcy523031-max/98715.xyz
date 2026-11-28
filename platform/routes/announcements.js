@@ -3,7 +3,7 @@
 /**
  * 平台公告（影像协公告）。
  *
- * - 公开接口：所有已审核（active）用户可见，只返回 active=1 的公告；
+ * - 公开接口：完全公开（任何访客都能看），只返回 active=1 的公告；
  * - 管理员接口：挂 /api/admin，可看全部（含停用）、新增、更新/开关、删除。
  *
  * 导出两个 router（与 routes/password-reset.js 相同的拆分方式）：
@@ -14,7 +14,7 @@
 const express = require('express');
 
 const { db } = require('../db');
-const { requireActive, requireAdmin } = require('../lib/auth');
+const { requireAdmin } = require('../lib/auth');
 const { HttpError, parseId, validateText } = require('../lib/security');
 
 const publicRouter = express.Router();
@@ -45,7 +45,7 @@ function findAnnouncement(id) {
 
 // 注意：中间件按路由挂载（不用 router.use），避免影响 /api 下其他路由。
 /** GET /api/announcements → 展示中的公告（新建在前）。 */
-publicRouter.get('/announcements', requireActive, (req, res) => {
+publicRouter.get('/announcements', (req, res) => {
   const rows = db
     .prepare(
       `SELECT ${ANNOUNCEMENT_FIELDS}

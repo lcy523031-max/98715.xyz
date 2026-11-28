@@ -3,7 +3,8 @@
 /**
  * 使用教程（管理员可编辑，正文为 Markdown）。
  *
- * - 公开接口：所有已审核（active）用户可见；列表不返回正文全文，只返回摘要，
+ * - 公开接口：完全公开（任何访客都能看，无需登录，作为帮助文档）；
+ *   列表不返回正文全文，只返回摘要，
  *   单篇返回 content 与「marked 渲染 + 白名单净化」后的 content_html；
  * - 管理员接口：挂 /api/admin，可看全部正文、新建、更新、删除。
  *
@@ -15,7 +16,7 @@
 const express = require('express');
 
 const { db } = require('../db');
-const { requireActive, requireAdmin } = require('../lib/auth');
+const { requireAdmin } = require('../lib/auth');
 const { HttpError, parseId, validateText } = require('../lib/security');
 const { renderMarkdown, excerpt } = require('../lib/sanitize');
 
@@ -50,7 +51,7 @@ function parseSortOrder(value) {
 // 注意：中间件按路由挂载（不用 router.use），避免影响 /api 下其他路由。
 
 /** GET /api/guides → 教程列表（按 sort_order, id 升序），不含正文全文。 */
-publicRouter.get('/guides', requireActive, (req, res) => {
+publicRouter.get('/guides', (req, res) => {
   const rows = db
     .prepare(
       `SELECT id, title, content, sort_order, created_at, updated_at
@@ -70,7 +71,7 @@ publicRouter.get('/guides', requireActive, (req, res) => {
 });
 
 /** GET /api/guides/:id → 单篇教程（含 Markdown 原文与净化后的 HTML）。 */
-publicRouter.get('/guides/:id', requireActive, (req, res) => {
+publicRouter.get('/guides/:id', (req, res) => {
   const id = parseId(req.params.id);
   if (!id) throw new HttpError(400, '教程 ID 无效');
 

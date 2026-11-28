@@ -525,25 +525,29 @@
     var userArea = $('#userArea');
     if (userArea) {
       clear(userArea);
-      userArea.appendChild(
-        el('span', { class: 'badge' }, [
-          el('span', { class: 'avatar', text: initials(user.username) }),
-          el('strong', { text: user.username }),
-        ])
-      );
-      if (user.role === 'admin') {
-        userArea.appendChild(el('span', { class: 'badge accent', text: '管理员' }));
+      if (user) {
+        userArea.appendChild(
+          el('span', { class: 'badge' }, [
+            el('span', { class: 'avatar', text: initials(user.username) }),
+            el('strong', { text: user.username }),
+          ])
+        );
+        if (user.role === 'admin') {
+          userArea.appendChild(el('span', { class: 'badge accent', text: '管理员' }));
+        }
+        var logout = el('button', { class: 'btn sm', type: 'button', text: '退出' });
+        logout.addEventListener('click', function () {
+          setBusy(logout, true, '退出中…');
+          api('/api/auth/logout', { method: 'POST' })
+            .catch(function () {})
+            .then(function () {
+              window.location.replace('/login');
+            });
+        });
+        userArea.appendChild(logout);
+      } else {
+        userArea.appendChild(el('a', { class: 'btn sm', href: '/login', text: '登录' }));
       }
-      var logout = el('button', { class: 'btn sm', type: 'button', text: '退出' });
-      logout.addEventListener('click', function () {
-        setBusy(logout, true, '退出中…');
-        api('/api/auth/logout', { method: 'POST' })
-          .catch(function () {})
-          .then(function () {
-            window.location.replace('/login');
-          });
-      });
-      userArea.appendChild(logout);
     }
 
     var sidebar = $('#sidebar');
@@ -553,7 +557,7 @@
         link.classList.toggle('active', link.getAttribute('data-nav') === active);
       });
       var adminLink = sidebar.querySelector('[data-nav="admin"]');
-      if (adminLink) adminLink.hidden = user.role !== 'admin';
+      if (adminLink) adminLink.hidden = !user || user.role !== 'admin';
     }
   }
 
@@ -2166,8 +2170,14 @@
    * /guide/:id    → 单篇教程（正文由服务端渲染并白名单净化，前端只负责展示）
    */
   async function pageGuide() {
-    var user = await boot('guide');
-    if (!user) return;
+    // 教程页公开：不强制登录。尝试获取登录态（仅用于顶部导航显示登录/退出）。
+    var user = null;
+    try {
+      user = await currentUser();
+    } catch (err) {
+      user = null;
+    }
+    renderChrome('guide', user);
 
     var body = $('#pageBody');
     clear(body);
