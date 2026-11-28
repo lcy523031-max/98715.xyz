@@ -6,21 +6,23 @@
  * - Node.js 20 + CommonJS + Express 4 + better-sqlite3
  * - 绑定 127.0.0.1:3003，由 Nginx 把 https://98715.xyz/api/portal 反代到本服务
  *   （proxy_pass 末尾不要加斜杠，保持 /api/portal 前缀原样转发）
- * - 数据：portal/data/portal.db、portal/data/uploads/
+ * - 数据：portal/data/portal.db、portal/data/uploads/、portal/data/music/
  *
  * 路由前缀 BASE = /api/portal
- *   API：/public /login /logout /me /settings /avatar /announcements
+ *   API：/public /login /logout /me /settings /avatar /announcements /music
  *   后台页面：BASE + /admin（登录页）、BASE + /admin/settings（设置页）
- *   头像文件：BASE + /uploads/:name（另兼容 /uploads/:name）
+ *   头像/音乐封面：BASE + /uploads/:name（另兼容 /uploads/:name）
+ *   音乐文件：BASE + /music-files/:name
  */
 
+const fs = require('fs');
 const path = require('path');
 
 const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 
-const { DB_PATH, UPLOADS_DIR } = require('./db');
+const { DB_PATH, UPLOADS_DIR, MUSIC_DIR } = require('./db');
 const {
   attachSession,
   originGuard,
@@ -30,12 +32,17 @@ const publicRouter = require('./routes/public');
 const authRouter = require('./routes/auth');
 const settingsRoutes = require('./routes/settings');
 const announcementsRouter = require('./routes/announcements');
+const musicRoutes = require('./routes/music');
+const statsRouter = require('./routes/stats');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 3003;
 const BASE = '/api/portal';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOADS_PUBLIC_BASE = settingsRoutes.UPLOADS_PUBLIC_BASE;
+
+// 音乐文件目录启动即创建（db.js 导入时也会建，这里显式兜底）
+fs.mkdirSync(MUSIC_DIR, { recursive: true });
 
 const IMAGE_MIME = {
   jpg: 'image/jpeg',
@@ -63,6 +70,7 @@ app.use(
         scriptSrcAttr: ["'none'"],
         styleSrc: ["'self'"],
         imgSrc: ["'self'", 'data:', 'https:'],
+        mediaSrc: ["'self'"],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -85,9 +93,9 @@ app.use(originGuard);
 app.use(express.json({ limit: '200kb' }));
 app.use(express.urlencoded({ extended: false, limit: '200kb' }));
 
-// API 响应不缓存
+// API 响应不缓存（上传文件与音乐文件是长缓存静态资源，跳过）
 app.use(BASE, (req, res, next) => {
-  if (req.path.startsWith('/uploads/')) return next();
+  if (req.path.startsWith('/uploads/') || req.path.startsWith('/music-files/')) return next();
   res.setHeader('Cache-Control', 'no-store');
   next();
 });
@@ -98,6 +106,11 @@ app.use(BASE, publicRouter);
 app.use(BASE, authRouter);
 app.use(BASE, settingsRoutes.router);
 app.use(`${BASE}/announcements`, announcementsRouter);
+// 音乐：公开 GET /music + 管理 POST/PUT/DELETE /music（两个 router 共用前缀，方法不冲突）
+app.use(BASE, musicRoutes.publicRouter);
+app.use(BASE, musicRoutes.adminRouter);
+// 访问统计：POST /track + GET /stats（公开）
+app.use(BASE, statsRouter);
 
 /* --------------------------- 后台页面（登录 / 设置） --------------------- */
 
@@ -160,6 +173,22 @@ app.get(`${BASE}/uploads/:name`, sendUpload);
 // 兼容路径：若 Nginx 另配 location /uploads/ 反代到 3003，可直接访问旧前缀
 app.get('/uploads/:name', sendUpload);
 
+/* ------------------------------ 音乐文件 ------------------------------- */
+
+// 只读静态托管 data/music；文件名是 32 位随机 hex，可长缓存。
+// express.static 支持 Range 请求，音频可拖动进度条。
+app.use(
+  `${BASE}/music-files`,
+  express.static(MUSIC_DIR, {
+    index: false,
+    maxAge: '365d',
+    setHeaders(res) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  })
+);
+
 /* ------------------------------ 开发入口 ------------------------------- */
 
 // 直接访问 http://127.0.0.1:3003 时跳转到登录页（生产环境只反代 /api/portal）
@@ -218,6 +247,7 @@ function start() {
     console.log(`[portal] 后台入口: ${BASE}/admin`);
     console.log(`[portal] database: ${DB_PATH}`);
     console.log(`[portal] uploads dir: ${UPLOADS_DIR} (public base: ${UPLOADS_PUBLIC_BASE})`);
+    console.log(`[portal] music dir: ${MUSIC_DIR} (public base: ${musicRoutes.MUSIC_FILES_PUBLIC_BASE})`);
   });
 
   server.on('error', (err) => {

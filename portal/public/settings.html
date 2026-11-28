@@ -32,7 +32,7 @@
     <div class="page-head">
       <div>
         <h1>站点设置</h1>
-        <p>这里保存的昵称、头像与公告会显示在导航首页 98715.xyz</p>
+        <p>这里保存的昵称、头像、公告与音乐会显示在导航首页 98715.xyz</p>
       </div>
       <a class="btn sm" href="https://98715.xyz" target="_blank" rel="noopener">查看首页 ↗</a>
     </div>
@@ -80,6 +80,44 @@
       </form>
 
       <div class="ann-list" id="annList">
+        <div class="empty">加载中…</div>
+      </div>
+    </section>
+
+    <!-- 音乐 -->
+    <section class="card glow-card" aria-labelledby="musicTitle">
+      <div class="card-head">
+        <h2 class="card-title" id="musicTitle">音乐管理</h2>
+        <span class="badge muted" id="musicCount">—</span>
+      </div>
+
+      <form class="music-form" id="musicForm" novalidate>
+        <div class="music-form-grid">
+          <div class="field">
+            <label for="musicFile">音频文件</label>
+            <input class="input" type="file" id="musicFile" accept="audio/*" required>
+            <span class="hint">mp3，≤20MB；上传后自动生成可公开播放的地址。</span>
+          </div>
+          <div class="field">
+            <label for="musicCover">封面（可选）</label>
+            <input class="input" type="file" id="musicCover" accept="image/jpeg,image/png,image/gif,image/webp">
+            <span class="hint">jpg / png / gif / webp，≤5MB；不传则显示占位图。</span>
+          </div>
+        </div>
+        <div class="music-form-grid">
+          <div class="field">
+            <label for="musicTitleInput">歌名</label>
+            <input class="input" type="text" id="musicTitleInput" maxlength="120" placeholder="例如：光年之外" required autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="musicArtist">歌手（可选）</label>
+            <input class="input" type="text" id="musicArtist" maxlength="120" placeholder="例如：G.E.M. 邓紫棋" autocomplete="off">
+          </div>
+        </div>
+        <button class="btn primary" id="musicUploadBtn" type="submit">上传音乐</button>
+      </form>
+
+      <div class="music-list" id="musicList">
         <div class="empty">加载中…</div>
       </div>
     </section>

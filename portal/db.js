@@ -9,6 +9,7 @@
  *   sessions(id, token_hash UNIQUE, admin_id, ua_hash DEFAULT '', created_at, expires_at)
  *   settings(key PRIMARY KEY, value)                 // nickname / avatar 等
  *   announcements(id, content, active DEFAULT 1, created_at)
+ *   music(id, title, artist, url, cover, sort_order, created_at)
  */
 
 const fs = require('fs');
@@ -17,10 +18,12 @@ const Database = require('better-sqlite3');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const MUSIC_DIR = path.join(DATA_DIR, 'music');
 const DB_PATH = path.join(DATA_DIR, 'portal.db');
 
-// 首次启动自动创建 data/ 与 data/uploads/
+// 首次启动自动创建 data/、data/uploads/（头像 + 音乐封面）与 data/music/（mp3 文件）
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(MUSIC_DIR, { recursive: true });
 
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
@@ -59,11 +62,41 @@ db.exec(`
     created_at TEXT
   );
 
+  -- 音乐：url 为 mp3 的站内公开路径（/api/portal/music-files/<32hex>.mp3），
+  -- cover 为封面图片路径（/api/portal/uploads/<32hex>.<ext>，可为空串）
+  CREATE TABLE IF NOT EXISTS music (
+    id         INTEGER PRIMARY KEY,
+    title      TEXT NOT NULL,
+    artist     TEXT NOT NULL DEFAULT '',
+    url        TEXT NOT NULL,
+    cover      TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  -- 访问统计：day 为北京时间 YYYY-MM-DD，ip_hash 为 IP 的 sha256（用于 UV 去重，不存明文 IP）
+  CREATE TABLE IF NOT EXISTS visits (
+    id      INTEGER PRIMARY KEY,
+    day     TEXT NOT NULL,
+    ts      INTEGER NOT NULL,
+    ip_hash TEXT NOT NULL,
+    path    TEXT NOT NULL DEFAULT '/'
+  );
+
   CREATE INDEX IF NOT EXISTS idx_sessions_expires
     ON sessions (expires_at);
 
   CREATE INDEX IF NOT EXISTS idx_announcements_active_created
     ON announcements (active, created_at DESC);
+
+  CREATE INDEX IF NOT EXISTS idx_music_sort
+    ON music (sort_order, id);
+
+  CREATE INDEX IF NOT EXISTS idx_visits_day
+    ON visits (day);
+
+  CREATE INDEX IF NOT EXISTS idx_visits_ts
+    ON visits (ts);
 `);
 
 // 迁移：为已存在的 sessions 表补 ua_hash 列（老库升级时）
@@ -87,4 +120,4 @@ function setSetting(key, value) {
   ).run(String(key), String(value));
 }
 
-module.exports = { db, DB_PATH, DATA_DIR, UPLOADS_DIR, getSetting, setSetting };
+module.exports = { db, DB_PATH, DATA_DIR, UPLOADS_DIR, MUSIC_DIR, getSetting, setSetting };

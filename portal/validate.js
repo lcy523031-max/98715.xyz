@@ -11,6 +11,9 @@ const LIMITS = {
   nickname: 40,
   avatar: 500,
   announcement: 500,
+  musicTitle: 120,
+  musicArtist: 120,
+  musicSort: 999999,
   idText: 10,
 };
 
@@ -99,6 +102,43 @@ function validateActive(input) {
   return fail('active 只能是布尔值');
 }
 
+/** 歌名：1–120 字符（必填）。 */
+function validateMusicTitle(input) {
+  if (typeof input !== 'string') return fail('歌名格式不正确');
+  const value = normalizeText(input);
+  if (!value) return fail('歌名不能为空');
+  if (charLength(value) > LIMITS.musicTitle) {
+    return fail(`歌名不能超过 ${LIMITS.musicTitle} 个字符`);
+  }
+  return ok(value);
+}
+
+/** 歌手：0–120 字符（可选，空串表示清除）。 */
+function validateMusicArtist(input) {
+  if (input === undefined || input === null) return ok('');
+  if (typeof input !== 'string') return fail('歌手格式不正确');
+  const value = normalizeText(input);
+  if (charLength(value) > LIMITS.musicArtist) {
+    return fail(`歌手不能超过 ${LIMITS.musicArtist} 个字符`);
+  }
+  return ok(value);
+}
+
+/** 排序值：整数，范围 -999999 – 999999（接受数字或纯数字字符串）。 */
+function validateMusicSort(input) {
+  let value = input;
+  if (typeof value === 'string' && /^-?[0-9]{1,9}$/.test(value.trim())) {
+    value = Number(value.trim());
+  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    return fail('排序值必须是整数');
+  }
+  if (value < -LIMITS.musicSort || value > LIMITS.musicSort) {
+    return fail(`排序值需在 -${LIMITS.musicSort} 到 ${LIMITS.musicSort} 之间`);
+  }
+  return ok(value);
+}
+
 module.exports = {
   LIMITS,
   charLength,
@@ -108,4 +148,7 @@ module.exports = {
   validateAvatar,
   validateAnnouncementContent,
   validateActive,
+  validateMusicTitle,
+  validateMusicArtist,
+  validateMusicSort,
 };

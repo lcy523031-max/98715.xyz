@@ -1,4 +1,4 @@
-/* 站点设置页：昵称 / 头像上传 / 公告 CRUD。全部用原生 fetch，无框架。 */
+/* 站点设置页：昵称 / 头像上传 / 公告 CRUD / 音乐管理。全部用原生 fetch + XHR，无框架。 */
 (function () {
   'use strict';
 
@@ -6,6 +6,8 @@
   var ADMIN_PAGE = BASE + '/admin';
   var MAX_AVATAR_BYTES = 5 * 1024 * 1024;
   var ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+  var MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+  var MAX_MUSIC_COVER_BYTES = 5 * 1024 * 1024;
 
   var els = {
     userArea: document.getElementById('userArea'),
@@ -23,13 +25,21 @@
     annBtn: document.getElementById('annBtn'),
     annList: document.getElementById('annList'),
     annCount: document.getElementById('annCount'),
+    musicForm: document.getElementById('musicForm'),
+    musicFile: document.getElementById('musicFile'),
+    musicCover: document.getElementById('musicCover'),
+    musicTitleInput: document.getElementById('musicTitleInput'),
+    musicArtist: document.getElementById('musicArtist'),
+    musicUploadBtn: document.getElementById('musicUploadBtn'),
+    musicList: document.getElementById('musicList'),
+    musicCount: document.getElementById('musicCount'),
     logoutBtn: document.getElementById('logoutBtn'),
     logoutBtn2: document.getElementById('logoutBtn2'),
     toast: document.getElementById('toast'),
     year: document.getElementById('year')
   };
 
-  var state = { announcements: [], toastTimer: null };
+  var state = { announcements: [], music: [], toastTimer: null };
 
   /* ------------------------------ 工具 ------------------------------ */
 
@@ -100,6 +110,60 @@
       throw new Error(message);
     }
     return data || {};
+  }
+
+  /**
+   * XHR 上传（FormData）：带进度回调，错误格式与 api() 保持一致。
+   * 上传成功返回解析后的 JSON；401 时跳回登录页。
+   */
+  function xhrUpload(path, formData, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', BASE + path, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json');
+
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = function (event) {
+          if (event.lengthComputable && event.total > 0) {
+            onProgress(event.loaded, event.total);
+          }
+        };
+      }
+
+      xhr.onload = function () {
+        var data = null;
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch (err) {
+          data = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data || {});
+          return;
+        }
+        if (xhr.status === 401) {
+          window.location.replace(ADMIN_PAGE);
+          reject(new Error('登录已过期，请重新登录'));
+          return;
+        }
+        if (xhr.status === 429) {
+          reject(new Error('操作过于频繁，请稍后再试'));
+          return;
+        }
+        var message =
+          (data && (data.message || data.error)) || '上传失败（HTTP ' + xhr.status + '）';
+        reject(new Error(message));
+      };
+      xhr.onerror = function () {
+        reject(new Error('网络错误，上传失败'));
+      };
+      xhr.onabort = function () {
+        reject(new Error('上传已取消'));
+      };
+
+      xhr.send(formData);
+    });
   }
 
   /* ---------------------------- 头像预览 ---------------------------- */
@@ -330,6 +394,279 @@
     }
   });
 
+  /* ---------------------------- 音乐 ---------------------------- */
+
+  function fieldWithLabel(labelText, input, inputId) {
+    var field = el('div', 'field');
+    var label = document.createElement('label');
+    label.setAttribute('for', inputId);
+    label.textContent = labelText;
+    field.appendChild(label);
+    field.appendChild(input);
+    return field;
+  }
+
+  function textInput(id, value, maxLength) {
+    var input = document.createElement('input');
+    input.className = 'input';
+    input.type = 'text';
+    input.id = id;
+    input.maxLength = maxLength;
+    input.autocomplete = 'off';
+    input.value = value || '';
+    return input;
+  }
+
+  function buildMusicEditForm(item) {
+    var form = el('form', 'music-edit');
+    form.hidden = true;
+    form.noValidate = true;
+
+    var grid = el('div', 'music-edit-grid');
+
+    var titleInput = textInput('musicEditTitle' + item.id, item.title, 120);
+    var artistInput = textInput('musicEditArtist' + item.id, item.artist, 120);
+
+    var sortInput = document.createElement('input');
+    sortInput.className = 'input';
+    sortInput.type = 'number';
+    sortInput.id = 'musicEditSort' + item.id;
+    sortInput.step = '1';
+    sortInput.min = '-999999';
+    sortInput.max = '999999';
+    sortInput.value = String(item.sort_order === 0 ? 0 : item.sort_order || 0);
+
+    grid.appendChild(fieldWithLabel('歌名', titleInput, titleInput.id));
+    grid.appendChild(fieldWithLabel('歌手', artistInput, artistInput.id));
+    grid.appendChild(fieldWithLabel('排序', sortInput, sortInput.id));
+
+    var actions = el('div', 'music-edit-actions');
+    var saveBtn = el('button', 'btn sm primary', '保存');
+    saveBtn.type = 'submit';
+    var cancelBtn = el('button', 'btn sm', '取消');
+    cancelBtn.type = 'button';
+    actions.appendChild(saveBtn);
+    actions.appendChild(cancelBtn);
+
+    form.appendChild(grid);
+    form.appendChild(actions);
+
+    cancelBtn.addEventListener('click', function () {
+      form.hidden = true;
+    });
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+
+      var title = titleInput.value.trim();
+      if (!title) {
+        toast('歌名不能为空', 'err');
+        titleInput.focus();
+        return;
+      }
+
+      var sortText = sortInput.value.trim();
+      var sortOrder = Number(sortText);
+      if (!/^-?\d+$/.test(sortText) || !Number.isSafeInteger(sortOrder) || Math.abs(sortOrder) > 999999) {
+        toast('排序值必须是 -999999 到 999999 之间的整数', 'err');
+        sortInput.focus();
+        return;
+      }
+
+      setBusy(saveBtn, true, '保存中…');
+      try {
+        await api('/music/' + item.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title,
+            artist: artistInput.value.trim(),
+            sort_order: sortOrder
+          })
+        });
+        await loadMusic();
+        toast('音乐信息已保存', 'ok');
+      } catch (err) {
+        setBusy(saveBtn, false);
+        toast(err.message, 'err');
+      }
+    });
+
+    return form;
+  }
+
+  function buildMusicCover(item) {
+    var cover = el('div', 'music-cover');
+    var fallback = el('span', 'music-cover-fallback', '\u266a');
+    cover.appendChild(fallback);
+
+    if (!item.cover) return cover;
+
+    var img = document.createElement('img');
+    img.alt = (item.title || '音乐') + ' 封面';
+    img.loading = 'lazy';
+    img.hidden = true;
+    img.addEventListener('load', function () {
+      img.hidden = false;
+      fallback.hidden = true;
+    });
+    img.addEventListener('error', function () {
+      img.hidden = true;
+      fallback.hidden = false;
+    });
+    img.src = item.cover;
+    cover.appendChild(img);
+    return cover;
+  }
+
+  function buildMusicRow(item) {
+    var row = el('div', 'music-item');
+
+    var main = el('div', 'music-main');
+
+    var head = el('div', 'music-head');
+    head.appendChild(el('p', 'music-title', item.title));
+    head.appendChild(el('span', 'badge accent', '排序 ' + item.sort_order));
+    main.appendChild(head);
+
+    if (item.artist) main.appendChild(el('p', 'music-artist', item.artist));
+
+    if (item.url) {
+      var audio = document.createElement('audio');
+      audio.className = 'music-audio';
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.src = item.url;
+      main.appendChild(audio);
+    }
+
+    var actions = el('div', 'music-actions');
+
+    var editForm = buildMusicEditForm(item);
+    var editBtn = el('button', 'btn sm', '编辑');
+    editBtn.type = 'button';
+    editBtn.addEventListener('click', function () {
+      editForm.hidden = !editForm.hidden;
+    });
+
+    var delBtn = el('button', 'btn sm danger', '删除');
+    delBtn.type = 'button';
+    delBtn.addEventListener('click', function () {
+      removeMusic(item, delBtn);
+    });
+
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
+    row.appendChild(buildMusicCover(item));
+    row.appendChild(main);
+    row.appendChild(actions);
+    row.appendChild(editForm);
+    return row;
+  }
+
+  function renderMusic() {
+    els.musicCount.textContent = state.music.length + ' 首';
+    clearNode(els.musicList);
+
+    if (!state.music.length) {
+      els.musicList.appendChild(
+        el('div', 'empty', '还没有音乐。上传后会出现在公开接口 /api/portal/music 的列表里。')
+      );
+      return;
+    }
+
+    state.music.forEach(function (item) {
+      els.musicList.appendChild(buildMusicRow(item));
+    });
+  }
+
+  async function loadMusic() {
+    var data = await api('/music');
+    state.music = Array.isArray(data.music) ? data.music : [];
+    renderMusic();
+  }
+
+  async function removeMusic(item, button) {
+    if (!window.confirm('确定删除《' + item.title + '》？音频文件会一并删除，无法恢复。')) return;
+
+    setBusy(button, true, '删除中…');
+    try {
+      await api('/music/' + item.id, { method: 'DELETE' });
+      await loadMusic();
+      toast('音乐已删除', 'ok');
+    } catch (err) {
+      setBusy(button, false);
+      toast(err.message, 'err');
+    }
+  }
+
+  els.musicForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+
+    var audioFile = els.musicFile.files && els.musicFile.files[0];
+    if (!audioFile) {
+      toast('请选择要上传的 mp3 音频', 'err');
+      els.musicFile.focus();
+      return;
+    }
+    if (!/\.mp3$/i.test(audioFile.name)) {
+      toast('只支持 mp3 音频', 'err');
+      els.musicFile.value = '';
+      return;
+    }
+    if (audioFile.size > MAX_AUDIO_BYTES) {
+      toast('音频不能超过 20MB', 'err');
+      els.musicFile.value = '';
+      return;
+    }
+
+    var title = els.musicTitleInput.value.trim();
+    if (!title) {
+      toast('歌名不能为空', 'err');
+      els.musicTitleInput.focus();
+      return;
+    }
+
+    var coverFile = els.musicCover.files && els.musicCover.files[0];
+    if (coverFile) {
+      if (ALLOWED_TYPES.indexOf(coverFile.type) === -1) {
+        toast('封面只支持 jpg / png / gif / webp 图片', 'err');
+        els.musicCover.value = '';
+        return;
+      }
+      if (coverFile.size > MAX_MUSIC_COVER_BYTES) {
+        toast('封面图片不能超过 5MB', 'err');
+        els.musicCover.value = '';
+        return;
+      }
+    }
+
+    var formData = new FormData();
+    formData.append('file', audioFile);
+    formData.append('title', title);
+    var artist = els.musicArtist.value.trim();
+    if (artist) formData.append('artist', artist);
+    if (coverFile) formData.append('cover', coverFile);
+
+    setBusy(els.musicUploadBtn, true, '上传中…');
+    try {
+      await xhrUpload('/music', formData, function (loaded, total) {
+        var percent = Math.max(1, Math.min(99, Math.round((loaded / total) * 100)));
+        els.musicUploadBtn.textContent = '上传中 ' + percent + '%';
+      });
+      els.musicForm.reset();
+      els.musicFile.value = '';
+      els.musicCover.value = '';
+      await loadMusic();
+      toast('音乐已上传', 'ok');
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setBusy(els.musicUploadBtn, false);
+    }
+  });
+
   /* ---------------------------- 退出 ---------------------------- */
 
   async function logout() {
@@ -371,6 +708,14 @@
       clearNode(els.annList);
       els.annList.appendChild(el('div', 'empty', '公告加载失败：' + err.message));
       els.annCount.textContent = '—';
+    }
+
+    try {
+      await loadMusic();
+    } catch (err) {
+      clearNode(els.musicList);
+      els.musicList.appendChild(el('div', 'empty', '音乐加载失败：' + err.message));
+      els.musicCount.textContent = '—';
     }
   }
 
