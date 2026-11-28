@@ -1,0 +1,28 @@
+{
+  "name": "98715-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "98715.xyz 个人门户 · 总后台管理服务（资料 / 公告 / 导航首页数据源）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed-admin": "node scripts/seed-admin.js",
+    "seed": "node scripts/seed-admin.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^12.11.1",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.22.3",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^8.3.0",
+    "multer": "^2.5.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
+  },
+  "license": "UNLICENSED"
+}

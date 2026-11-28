@@ -30,6 +30,8 @@ const ALLOWED_TAGS = new Set([
   'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
   'input',
+  // 彩色文字：<span style="color:#hex">文字</span>
+  'span',
 ]);
 
 const ALLOWED_ATTRS = {
@@ -40,6 +42,8 @@ const ALLOWED_ATTRS = {
   th: ['align'],
   td: ['align'],
   input: ['type', 'disabled', 'checked'],
+  // span 只允许 style，且 style 中只保留严格校验过的 color 声明
+  span: ['style'],
 };
 
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'input']);
@@ -104,6 +108,49 @@ function safeClassForCode(raw) {
   return /^language-[A-Za-z0-9_+#.-]+$/.test(raw) ? raw : null;
 }
 
+/* ----------------------------- 彩色文字 ------------------------------- */
+
+/**
+ * 允许的颜色：`#rgb` / `#rrggbb` / 白名单颜色名。
+ * 返回规范化为小写的颜色字符串；不合法一律返回 null（丢弃）。
+ */
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/;
+
+const COLOR_NAMES = new Set([
+  'black', 'white', 'red', 'green', 'blue', 'yellow', 'orange', 'amber',
+  'lime', 'emerald', 'teal', 'cyan', 'sky', 'indigo', 'violet', 'purple',
+  'fuchsia', 'pink', 'rose', 'gray', 'grey', 'silver', 'gold', 'brown',
+  'maroon', 'navy', 'olive', 'khaki', 'beige', 'ivory', 'lavender',
+  'turquoise', 'aqua', 'magenta', 'crimson', 'coral', 'salmon', 'tomato',
+  'orchid', 'plum', 'sienna', 'tan', 'wheat', 'snow', 'transparent',
+]);
+
+function safeColor(raw) {
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim().toLowerCase();
+  if (!value) return null;
+  if (HEX_COLOR_RE.test(value)) return value;
+  if (COLOR_NAMES.has(value)) return value;
+  return null;
+}
+
+/**
+ * 只解析 style 中的 color 声明，输出严格规范化的 `color:<safe>`。
+ * 其它属性（background / position / expression / url(...) 等）一律丢弃；
+ * 出现多段声明时取第一段合法的 color。
+ */
+function safeColorStyle(rawStyle) {
+  if (typeof rawStyle !== 'string') return null;
+  for (const declaration of rawStyle.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon === -1) continue;
+    if (declaration.slice(0, colon).trim().toLowerCase() !== 'color') continue;
+    const color = safeColor(declaration.slice(colon + 1));
+    if (color) return `color:${color}`;
+  }
+  return null;
+}
+
 function sanitizeAttrs(tag, rawAttrs) {
   const allowed = ALLOWED_ATTRS[tag] || [];
   const attrs = [];
@@ -142,6 +189,16 @@ function sanitizeAttrs(tag, rawAttrs) {
       if (tag === 'input' && name === 'type' && value.toLowerCase() !== 'checkbox') {
         match = ATTR_RE.exec(rawAttrs);
         continue;
+      }
+
+      // span 的 style：只保留严格校验过的 color，其余声明与非法颜色整体丢弃
+      if (tag === 'span' && name === 'style') {
+        const style = safeColorStyle(value);
+        if (!style) {
+          match = ATTR_RE.exec(rawAttrs);
+          continue;
+        }
+        value = style;
       }
 
       if (name === 'width' || name === 'height') {
@@ -276,6 +333,8 @@ module.exports = {
   renderMarkdown,
   sanitizeHtml,
   safeUrl,
+  safeColor,
+  safeColorStyle,
   plainText,
   charCount,
   readingMinutes,

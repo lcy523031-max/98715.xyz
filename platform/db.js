@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { generateUniqueInviteCode } = require('./lib/invite');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
@@ -49,6 +50,7 @@ db.exec(`
     name        TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     owner_id    INTEGER NOT NULL,
+    invite_code TEXT UNIQUE,
     created_at  TEXT NOT NULL,
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
   );
@@ -107,6 +109,30 @@ const sessionCols = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c
 if (!sessionCols.includes('ua_hash')) {
   db.exec("ALTER TABLE sessions ADD COLUMN ua_hash TEXT DEFAULT ''");
 }
+
+// 迁移：libraries 表补 invite_code 列（SQLite 的 ALTER TABLE 不支持直接加 UNIQUE，
+// 所以先加普通列，回填历史数据后再建唯一索引）。
+const libraryCols = db.prepare('PRAGMA table_info(libraries)').all().map((c) => c.name);
+if (!libraryCols.includes('invite_code')) {
+  db.exec('ALTER TABLE libraries ADD COLUMN invite_code TEXT');
+}
+
+// 历史库没有邀请码：逐个生成并回填（在唯一索引建立之前完成，避免冲突）。
+const librariesMissingCode = db
+  .prepare("SELECT id FROM libraries WHERE invite_code IS NULL OR invite_code = ''")
+  .all();
+if (librariesMissingCode.length) {
+  const updateCode = db.prepare('UPDATE libraries SET invite_code = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const row of librariesMissingCode) {
+      updateCode.run(generateUniqueInviteCode(db), row.id);
+    }
+  })();
+}
+
+db.exec(
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_libraries_invite_code ON libraries (invite_code)'
+);
 
 /** 清理已过期会话（启动时与偶发调用时使用）。 */
 function purgeExpiredSessions() {

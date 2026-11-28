@@ -5,6 +5,7 @@ const express = require('express');
 const { db } = require('../db');
 const { requireAdmin } = require('../lib/auth');
 const { HttpError, parseId } = require('../lib/security');
+const { addLibraryMember } = require('../lib/library-members');
 
 const router = express.Router();
 
@@ -61,6 +62,47 @@ router.post('/users/:id/approve', (req, res) => {
 /** POST /api/admin/users/:id/reject → status='rejected'。 */
 router.post('/users/:id/reject', (req, res) => {
   setStatus(req, res, 'rejected');
+});
+
+/** GET /api/admin/libraries → 全部共享库（含 owner 名、成员数、文件数、邀请码）。 */
+router.get('/libraries', (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT l.id, l.name, l.description, l.owner_id, l.invite_code, l.created_at,
+              u.username AS owner_username,
+              (SELECT COUNT(*) FROM library_members m WHERE m.library_id = l.id) AS member_count,
+              (SELECT COUNT(*) FROM files f WHERE f.library_id = l.id) AS file_count
+         FROM libraries l
+         LEFT JOIN users u ON u.id = l.owner_id
+        ORDER BY l.created_at DESC, l.id DESC`
+    )
+    .all();
+  res.json({ libraries: rows });
+});
+
+/**
+ * POST /api/admin/libraries/:id/members {username} → 管理员邀请用户加入任意库。
+ * 复用与库所有者「添加成员」相同的校验与写入逻辑（用户须存在且已审核、不可重复加入）。
+ */
+router.post('/libraries/:id/members', (req, res) => {
+  const libraryId = parseId(req.params.id);
+  if (!libraryId) throw new HttpError(400, '库 ID 无效');
+
+  const library = db.prepare('SELECT id, name FROM libraries WHERE id = ?').get(libraryId);
+  if (!library) throw new HttpError(404, '库不存在');
+
+  const body = req.body || {};
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
+  if (!username || username.length > 64) {
+    throw new HttpError(400, '请输入要邀请的用户名');
+  }
+
+  const member = addLibraryMember(libraryId, username);
+  res.status(201).json({
+    ok: true,
+    member,
+    library: { id: library.id, name: library.name },
+  });
 });
 
 /** GET /api/admin/submissions → 全部提交（含提交者用户名与附件信息）。 */

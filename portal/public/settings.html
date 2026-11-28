@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>站点设置 · 98715.xyz 总后台</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/api/portal/admin/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/api/portal/admin/app.css">
+  <script src="/api/portal/admin/theme.js"></script>
+  <script src="/api/portal/admin/settings.js" defer></script>
+</head>
+<body class="app">
+  <header class="topbar">
+    <a class="brand" href="https://98715.xyz">
+      <span class="ring-logo" aria-hidden="true"><span class="ring-core">9</span></span>
+      <span>98715</span>
+      <span class="brand-sub">总后台</span>
+    </a>
+    <div class="topbar-actions">
+      <span class="user" id="userArea" aria-label="当前管理员"></span>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="切换主题">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button class="btn sm" id="logoutBtn" type="button">退出</button>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <div class="page-head">
+      <div>
+        <h1>站点设置</h1>
+        <p>这里保存的昵称、头像与公告会显示在导航首页 98715.xyz</p>
+      </div>
+      <a class="btn sm" href="https://98715.xyz" target="_blank" rel="noopener">查看首页 ↗</a>
+    </div>
+
+    <!-- 资料 -->
+    <section class="card glow-card" aria-labelledby="profileTitle">
+      <h2 class="card-title" id="profileTitle">资料</h2>
+      <div class="profile-grid">
+        <div class="avatar-col">
+          <div class="avatar-preview" id="avatarPreview">
+            <img id="avatarImg" alt="头像预览" hidden>
+            <span class="avatar-placeholder" id="avatarFallback">Y</span>
+          </div>
+          <input type="file" id="avatarFile" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+          <button class="btn sm" id="avatarBtn" type="button">上传新头像</button>
+          <p class="hint">jpg / png / gif / webp，≤5MB</p>
+        </div>
+
+        <form class="profile-form" id="profileForm" novalidate>
+          <div class="field">
+            <label for="nickname">昵称</label>
+            <input class="input" type="text" id="nickname" maxlength="40" required autocomplete="off">
+            <span class="hint">导航首页的大标题，最长 40 个字符</span>
+          </div>
+          <button class="btn primary" id="nicknameBtn" type="submit">保存昵称</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 公告 -->
+    <section class="card glow-card" aria-labelledby="annTitle">
+      <div class="card-head">
+        <h2 class="card-title" id="annTitle">公告</h2>
+        <span class="badge muted" id="annCount">—</span>
+      </div>
+
+      <form class="ann-form" id="annForm" novalidate>
+        <div class="field">
+          <label for="annContent">新公告</label>
+          <textarea id="annContent" maxlength="500" placeholder="例如：本周六服务器维护，预计 17:00 恢复。"></textarea>
+          <span class="hint">显示在导航首页顶部公告栏，最长 500 字符；关闭下方开关即可隐藏。</span>
+        </div>
+        <label class="check"><input type="checkbox" id="annActive" checked> 立即启用</label>
+        <button class="btn primary" id="annBtn" type="submit">发布公告</button>
+      </form>
+
+      <div class="ann-list" id="annList">
+        <div class="empty">加载中…</div>
+      </div>
+    </section>
+
+    <!-- 账号 -->
+    <section class="card glow-card" aria-labelledby="accountTitle">
+      <h2 class="card-title" id="accountTitle">账号</h2>
+      <div class="account-row">
+        <div>
+          <p class="account-name">当前登录：<span class="mono" id="accountName">—</span></p>
+          <p class="hint">会话 7 天有效；更换浏览器或清空 Cookie 后需要重新登录。</p>
+        </div>
+        <button class="btn danger" id="logoutBtn2" type="button">退出登录</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© <span id="year">98715</span> 98715.xyz</span>
+      <span class="mono">总后台 · portal</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

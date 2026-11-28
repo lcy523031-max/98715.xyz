@@ -1,6 +1,6 @@
 {
   "name": "98715-platform",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "98715.xyz 影像节作品提交与团队文件共享平台",
   "main": "server.js",
@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "seed-admin": "node scripts/seed-admin.js"
+    "seed-admin": "node scripts/seed-admin.js",
+    "smoke": "node scripts/smoke-test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

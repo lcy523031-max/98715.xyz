@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="98715.xyz">
+  <rect width="64" height="64" rx="16" fill="#0b0b0d"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#f59e0b" stroke-width="2.5" opacity="0.35"/>
+  <circle cx="32" cy="32" r="14" fill="none" stroke="#f59e0b" stroke-width="3"/>
+  <circle cx="32" cy="32" r="5.5" fill="#f59e0b"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="12 60" opacity="0.9"/>
+</svg>

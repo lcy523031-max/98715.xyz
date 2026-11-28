@@ -13,6 +13,12 @@ const {
   validateText,
 } = require('../lib/security');
 const {
+  normalizeInviteCode,
+  isValidInviteCode,
+  generateUniqueInviteCode,
+} = require('../lib/invite');
+const { addLibraryMember } = require('../lib/library-members');
+const {
   createUploader,
   sha256File,
   removeStoredFile,
@@ -30,10 +36,34 @@ router.use(requireActive);
 
 const upload = createUploader();
 
-const LIBRARY_FIELDS = 'id, name, description, owner_id, created_at';
+const LIBRARY_FIELDS = 'id, name, description, owner_id, invite_code, created_at';
 
 function libraryById(id) {
   return db.prepare(`SELECT ${LIBRARY_FIELDS} FROM libraries WHERE id = ?`).get(id);
+}
+
+/**
+ * 对外输出库信息：invite_code 仅库所有者与管理员可见，普通成员不返回。
+ * @param {object} library libraries 行
+ * @param {{role:string}|null} membership 当前用户的成员关系
+ * @param {{id:number, role:string}} user 当前用户
+ */
+function libraryView(library, membership, user) {
+  const isOwner = Boolean(
+    (membership && membership.role === 'owner') || library.owner_id === user.id
+  );
+  const view = {
+    id: library.id,
+    name: library.name,
+    description: library.description,
+    owner_id: library.owner_id,
+    created_at: library.created_at,
+    my_role: membership ? membership.role : isOwner ? 'owner' : 'member',
+  };
+  if (isOwner || user.role === 'admin') {
+    view.invite_code = library.invite_code || '';
+  }
+  return view;
 }
 
 function libraryStats(id) {
@@ -95,6 +125,40 @@ function requireLibraryOwner(req, res, next) {
   return next();
 }
 
+/**
+ * 加载库但【不要求】当前用户是成员：供管理员跨库操作（如重新生成邀请码）。
+ * 成员关系可能为 null，权限判断交给下游中间件。
+ */
+function loadLibraryAny(req, res, next) {
+  const id = parseId(req.params.id);
+  if (!id) return next(new HttpError(400, '库 ID 无效'));
+
+  const library = libraryById(id);
+  if (!library) return next(new HttpError(404, '库不存在'));
+
+  const membership =
+    db
+      .prepare('SELECT id, library_id, user_id, role FROM library_members WHERE library_id = ? AND user_id = ?')
+      .get(id, req.user.id) || null;
+
+  req.library = library;
+  req.libraryId = id;
+  req.membership = membership;
+  return next();
+}
+
+/** 库所有者或平台管理员可执行。 */
+function requireLibraryOwnerOrAdmin(req, res, next) {
+  const isAdmin = req.user.role === 'admin';
+  const isOwner =
+    req.library.owner_id === req.user.id ||
+    Boolean(req.membership && req.membership.role === 'owner');
+  if (!isAdmin && !isOwner) {
+    return next(new HttpError(403, '只有库所有者或管理员可以执行该操作'));
+  }
+  return next();
+}
+
 function setLibraryUploadDir(req, res, next) {
   req.uploadDir = path.join(UPLOADS_DIR, String(req.libraryId));
   return next();
@@ -117,7 +181,7 @@ router.get('/', (req, res) => {
   res.json({ libraries: rows });
 });
 
-/** POST /api/libraries → 创建库，创建者自动成为 owner。 */
+/** POST /api/libraries → 创建库，创建者自动成为 owner，并生成邀请码。 */
 router.post('/', (req, res) => {
   const body = req.body || {};
   const name = validateText(body.name, { max: 60, required: true });
@@ -126,10 +190,12 @@ router.post('/', (req, res) => {
   if (description === null) throw new HttpError(400, '库描述最多 500 个字符');
 
   const now = new Date().toISOString();
-  const create = db.transaction(() => {
+  const create = db.transaction((inviteCode) => {
     const info = db
-      .prepare('INSERT INTO libraries (name, description, owner_id, created_at) VALUES (?, ?, ?, ?)')
-      .run(name, description, req.user.id, now);
+      .prepare(
+        'INSERT INTO libraries (name, description, owner_id, invite_code, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .run(name, description, req.user.id, inviteCode, now);
     const libraryId = Number(info.lastInsertRowid);
     db.prepare(
       'INSERT INTO library_members (library_id, user_id, role, created_at) VALUES (?, ?, ?, ?)'
@@ -137,20 +203,93 @@ router.post('/', (req, res) => {
     return libraryId;
   });
 
-  const libraryId = create();
+  // 邀请码有 UNIQUE 约束：极小概率碰撞时重新生成并重试。
+  let libraryId = null;
+  let attempt = 0;
+  for (;;) {
+    const inviteCode = generateUniqueInviteCode(db);
+    try {
+      libraryId = create(inviteCode);
+      break;
+    } catch (err) {
+      attempt += 1;
+      if (err && String(err.code || '').startsWith('SQLITE_CONSTRAINT') && attempt < 3) continue;
+      throw err;
+    }
+  }
+
+  const created = libraryById(libraryId);
   res.status(201).json({
     ok: true,
-    library: { ...libraryById(libraryId), my_role: 'owner', member_count: 1, file_count: 0 },
+    library: {
+      ...libraryView(created, { role: 'owner' }, req.user),
+      member_count: 1,
+      file_count: 0,
+    },
   });
 });
 
-/** GET /api/libraries/:id → 详情（成员 + 文件）。非成员 403。 */
+/**
+ * POST /api/libraries/join {code} → 已审核用户凭邀请码加入库（role='member'）。
+ * 邀请码无效 404；已是成员 409；pending / rejected 由 requireActive 返回 403。
+ */
+router.post('/join', (req, res) => {
+  const body = req.body || {};
+  const code = normalizeInviteCode(body.code);
+  if (!isValidInviteCode(code)) {
+    throw new HttpError(404, '邀请码无效或已失效');
+  }
+
+  const library = db
+    .prepare(`SELECT ${LIBRARY_FIELDS} FROM libraries WHERE invite_code = ?`)
+    .get(code);
+  if (!library) throw new HttpError(404, '邀请码无效或已失效');
+
+  const exists = db
+    .prepare('SELECT id, role FROM library_members WHERE library_id = ? AND user_id = ?')
+    .get(library.id, req.user.id);
+  if (exists) throw new HttpError(409, '你已经是该库成员');
+
+  db.prepare(
+    'INSERT INTO library_members (library_id, user_id, role, created_at) VALUES (?, ?, ?, ?)'
+  ).run(library.id, req.user.id, 'member', new Date().toISOString());
+
+  const stats = libraryStats(library.id);
+  res.status(201).json({
+    ok: true,
+    library: {
+      ...libraryView(library, { role: 'member' }, req.user),
+      member_count: stats.member_count,
+      file_count: stats.file_count,
+    },
+  });
+});
+
+/** GET /api/libraries/:id → 详情（成员 + 文件）。非成员 403；邀请码仅 owner/admin 可见。 */
 router.get('/:id', loadLibrary, (req, res) => {
   res.json({
-    library: { ...req.library, my_role: req.membership.role },
+    library: libraryView(req.library, req.membership, req.user),
     members: memberRows(req.libraryId),
     files: fileRows(req.libraryId),
   });
+});
+
+/**
+ * POST /api/libraries/:id/invite-code → 重新生成邀请码。
+ * 仅库所有者或平台管理员；管理员无需是该库成员。
+ */
+router.post('/:id/invite-code', loadLibraryAny, requireLibraryOwnerOrAdmin, (req, res) => {
+  let inviteCode;
+  try {
+    inviteCode = generateUniqueInviteCode(db);
+  } catch (err) {
+    throw new HttpError(500, '生成邀请码失败，请重试');
+  }
+  db.prepare('UPDATE libraries SET invite_code = ? WHERE id = ?').run(
+    inviteCode,
+    req.libraryId
+  );
+  res.json({ ok: true, invite_code: inviteCode });
 });
 
 /** DELETE /api/libraries/:id → 仅 owner；连带删除成员、文件记录与磁盘文件。 */
@@ -196,27 +335,8 @@ router.post('/:id/members', loadLibrary, requireLibraryOwner, (req, res) => {
     throw new HttpError(400, '请输入要添加的用户名');
   }
 
-  const target = db
-    .prepare('SELECT id, username, email, status FROM users WHERE lower(username) = lower(?) LIMIT 1')
-    .get(username);
-  if (!target) throw new HttpError(404, '用户不存在');
-  if (target.status !== 'active') {
-    throw new HttpError(400, '该用户尚未通过管理员审核，无法加入');
-  }
-
-  const exists = db
-    .prepare('SELECT id FROM library_members WHERE library_id = ? AND user_id = ?')
-    .get(req.libraryId, target.id);
-  if (exists) throw new HttpError(409, '该用户已是本库成员');
-
-  db.prepare(
-    'INSERT INTO library_members (library_id, user_id, role, created_at) VALUES (?, ?, ?, ?)'
-  ).run(req.libraryId, target.id, 'member', new Date().toISOString());
-
-  res.status(201).json({
-    ok: true,
-    member: { id: target.id, username: target.username, email: target.email, role: 'member' },
-  });
+  const member = addLibraryMember(req.libraryId, username);
+  res.status(201).json({ ok: true, member });
 });
 
 /** DELETE /api/libraries/:id/members/:userId → 仅 owner；不能移除 owner。 */

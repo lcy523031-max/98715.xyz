@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Yang · 98715.xyz</title>
+<meta name="description" content="Yang 的个人门户：博客、影像节作品提交平台、GitHub 与联系方式。">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%23f59e0b' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23f59e0b'/%3E%3C/svg%3E">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    } catch (e) {}
+  })();
+</script>
+<style>
+/* ============================================================
+   98715.xyz 导航首页 —— 南孚「聚能环」风格
+   能量琥珀 + 近黑/近白双主题 + 同心圆环 + 光影层次
+   ============================================================ */
+:root {
+  --bg: #f6f6f7;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --text: #0a0a0b;
+  --text-2: #51525c;
+  --text-3: #9aa0a6;
+  --hairline: rgba(10, 10, 12, 0.08);
+  --hairline-strong: rgba(10, 10, 12, 0.16);
+  --accent: #f59e0b;
+  --accent-strong: #d97706;
+  --accent-ink: #1c1305;
+  --accent-soft: rgba(245, 158, 11, 0.10);
+  --accent-glow: rgba(245, 158, 11, 0.30);
+  --ok: #16a34a;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 2px 6px rgba(16, 24, 40, 0.05), 0 18px 44px rgba(16, 24, 40, 0.09);
+  --shadow-glow: 0 0 0 1px rgba(245, 158, 11, 0.22), 0 0 32px rgba(245, 158, 11, 0.16);
+  --radius: 20px;
+  --radius-sm: 12px;
+  --radius-xs: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --maxw: 1080px;
+  --nav-h: 62px;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur: 200ms;
+}
+
+[data-theme="dark"] {
+  --bg: #0b0b0d;
+  --surface: #141417;
+  --surface-2: #1a1a1e;
+  --text: #f5f5f7;
+  --text-2: #a6a6b0;
+  --text-3: #6d7078;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --accent: #f5a623;
+  --accent-strong: #fbbf24;
+  --accent-ink: #1c1305;
+  --accent-soft: rgba(245, 166, 35, 0.13);
+  --accent-glow: rgba(245, 166, 35, 0.36);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.45), 0 24px 60px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 0 1px rgba(245, 166, 35, 0.26), 0 0 40px rgba(245, 166, 35, 0.18);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(820px 480px at 50% -12%, rgba(245, 158, 11, 0.13), transparent 62%),
+    radial-gradient(560px 380px at 96% 4%, rgba(245, 158, 11, 0.06), transparent 60%);
+}
+[data-theme="dark"] body::before {
+  background:
+    radial-gradient(820px 480px at 50% -12%, rgba(245, 166, 35, 0.17), transparent 62%),
+    radial-gradient(620px 420px at 94% 4%, rgba(245, 166, 35, 0.07), transparent 60%);
+}
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; max-width: 100%; }
+img[hidden], [hidden] { display: none !important; }
+button { font-family: inherit; cursor: pointer; }
+::selection { background: var(--accent); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+.container { width: 100%; max-width: var(--maxw); margin: 0 auto; padding: 0 24px; }
+.mono { font-family: var(--mono); }
+
+/* ---------- 顶部公告栏 ---------- */
+.announce {
+  position: relative;
+  z-index: 55;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.11), rgba(245, 158, 11, 0.035) 62%, transparent);
+  animation: announce-in 0.5s var(--ease) both;
+}
+[data-theme="dark"] .announce {
+  background: linear-gradient(90deg, rgba(245, 166, 35, 0.10), rgba(245, 166, 35, 0.03) 62%, transparent);
+}
+.announce[hidden] { display: none; }
+.announce-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.announce-bell { flex: none; color: var(--accent-strong); }
+.announce-bell svg { width: 15px; height: 15px; }
+.announce-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  transition: opacity 0.22s var(--ease);
+}
+.announce-text.is-fading { opacity: 0; }
+.announce-index {
+  flex: none;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
+/* ---------- 顶部导航 ---------- */
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.site-nav.is-scrolled { border-bottom-color: var(--hairline); }
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: var(--nav-h);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-width: 0;
+}
+.brand-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-links { display: flex; align-items: center; gap: 2px; }
+.nav-links a {
+  padding: 7px 12px;
+  border-radius: var(--radius-xs);
+  font-size: 14px;
+  color: var(--text-2);
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.nav-links a:hover { color: var(--text); background: var(--accent-soft); }
+.theme-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-left: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-2);
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.theme-btn:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
+  box-shadow: 0 0 18px var(--accent-glow);
+}
+.theme-btn svg { width: 16px; height: 16px; }
+
+/* ---------- 聚能环 Logo / Hero ---------- */
+.ring-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--hairline));
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.10), inset 0 0 14px rgba(245, 158, 11, 0.08),
+    0 0 22px rgba(245, 158, 11, 0.12);
+  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.ring-logo .ring-core {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  color: var(--accent-strong);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: radial-gradient(circle at 32% 28%, var(--accent-soft), transparent 70%);
+}
+.ring-logo.ring-sm { width: 28px; height: 28px; font-size: 12px; }
+.ring-logo::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  padding: 1px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 58%,
+    color-mix(in srgb, var(--accent) 55%, transparent) 78%,
+    var(--accent) 92%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.85;
+  animation: ring-spin 8s linear infinite;
+  pointer-events: none;
+}
+.brand:hover .ring-logo { box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22), 0 0 26px rgba(245, 158, 11, 0.2); }
+.brand:hover .ring-logo::before { animation-duration: 2.6s; }
+
+.hero {
+  padding: 76px 0 0;
+  text-align: center;
+}
+.hero-visual {
+  position: relative;
+  width: 152px;
+  height: 152px;
+  margin: 0 auto 30px;
+  display: grid;
+  place-items: center;
+  animation: ring-in 0.8s var(--ease) both;
+}
+.hero-visual::after {
+  content: "";
+  position: absolute;
+  inset: -22px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  pointer-events: none;
+}
+.ring-halo {
+  position: absolute;
+  inset: -38px;
+  border-radius: 999px;
+  background: radial-gradient(circle, var(--accent-glow) 0%, rgba(245, 158, 11, 0.1) 44%, transparent 68%);
+  filter: blur(10px);
+  pointer-events: none;
+  animation: halo-pulse 6.5s ease-in-out infinite;
+}
+.ring-arc {
+  position: absolute;
+  inset: -9px;
+  border-radius: 999px;
+  padding: 1.5px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 52%,
+    color-mix(in srgb, var(--accent) 55%, transparent) 74%,
+    var(--accent) 90%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: ring-spin 9s linear infinite;
+  pointer-events: none;
+}
+.ring-logo.ring-xl {
+  width: 152px;
+  height: 152px;
+  overflow: hidden;
+  z-index: 1;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.24), inset 0 0 30px rgba(245, 158, 11, 0.10),
+    0 0 56px rgba(245, 158, 11, 0.20);
+}
+.hero-avatar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 999px;
+}
+.hero-initial {
+  font-size: 54px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--accent-strong);
+  text-transform: uppercase;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 16%, transparent);
+  animation: dot-pulse 2.6s ease-in-out infinite;
+}
+.hero-name {
+  margin: 12px 0 0;
+  font-size: clamp(2.9rem, 8vw, 5rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-shadow: 0 0 60px rgba(245, 158, 11, 0.12);
+}
+.hero-sub {
+  max-width: 520px;
+  margin: 18px auto 0;
+  font-size: 1.0625rem;
+  color: var(--text-2);
+  line-height: 1.65;
+}
+.hero-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.chip .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+/* ---------- 卡片网格 ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 64px;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 196px;
+  padding: 22px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(260px 170px at 100% 0%, rgba(245, 158, 11, 0.14), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+  pointer-events: none;
+}
+a.card:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline));
+  box-shadow: var(--shadow-md), var(--shadow-glow);
+}
+a.card:hover::before { opacity: 1; }
+.card .icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.12);
+  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.card .icon svg { width: 19px; height: 19px; }
+a.card:hover .icon {
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.28);
+  transform: scale(1.04);
+}
+.card .title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.card .tag {
+  padding: 2px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.card p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.card .arrow {
+  position: absolute;
+  top: 24px;
+  right: 22px;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.card .arrow svg { width: 18px; height: 18px; }
+a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-strong); }
+
+/* ---------- 联系我 ---------- */
+.contact {
+  margin-top: 16px;
+  padding: 26px 26px 24px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.contact:hover {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--hairline));
+  box-shadow: var(--shadow-md), var(--shadow-glow);
+}
+.contact-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+.contact-head .icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.12);
+}
+.contact-head .icon svg { width: 19px; height: 19px; }
+.contact-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.contact-head p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.contact-head .tag {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  margin-top: 18px;
+}
+.contact-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 20px;
+}
+.contact-item:first-child { padding-left: 0; }
+.contact-item:last-child { padding-right: 0; }
+.contact-item + .contact-item { border-left: 1px solid var(--hairline); }
+.contact-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.contact-value {
+  font-size: 15px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--text);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.btn:hover {
+  border-color: var(--hairline-strong);
+  background: var(--surface-2);
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.btn.primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 22px var(--accent-glow);
+}
+.btn.is-done {
+  color: var(--accent-strong);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
+  background: var(--accent-soft);
+}
+.btn svg { width: 14px; height: 14px; }
+
+/* ---------- 页脚 ---------- */
+.site-footer {
+  margin-top: 72px;
+  border-top: 1px solid var(--hairline);
+  padding: 30px 0 42px;
+}
+.footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 30px;
+  z-index: 80;
+  transform: translate(-50%, 14px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-size: 13.5px;
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  max-width: min(88vw, 520px);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 入场动效 ---------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.65s var(--ease), transform 0.65s var(--ease);
+}
+.reveal.in { opacity: 1; transform: none; }
+
+@keyframes ring-in {
+  from { transform: scale(0.72); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes ring-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes halo-pulse {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+@keyframes announce-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 860px) {
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .contact-grid { grid-template-columns: 1fr; gap: 16px; }
+  .contact-item,
+  .contact-item:first-child,
+  .contact-item:last-child { padding: 0; }
+  .contact-item + .contact-item {
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+    padding-top: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .grid { grid-template-columns: 1fr; margin-top: 48px; }
+  .hero { padding-top: 56px; }
+  .hero-visual { width: 128px; height: 128px; }
+  .ring-logo.ring-xl { width: 128px; height: 128px; }
+  .hero-initial { font-size: 46px; }
+  .nav-links a { display: none; }
+  .card { min-height: 0; }
+  .contact { padding: 20px; }
+  .contact-head .tag { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+}
+</style>
+</head>
+<body>
+<!-- 顶部公告栏：无启用公告时保持 hidden -->
+<div class="announce" id="announceBar" hidden>
+  <div class="container announce-inner">
+    <span class="announce-bell" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+    </span>
+    <p class="announce-text" id="announceText" role="status" aria-live="polite"></p>
+    <span class="announce-index mono" id="announceIndex"></span>
+  </div>
+</div>
+
+<header class="site-nav" id="siteNav">
+  <div class="container nav-inner">
+    <a class="brand" href="/" aria-label="98715.xyz 首页">
+      <span class="ring-logo ring-sm" aria-hidden="true"><span class="ring-core">9</span></span>
+      <span class="brand-text" id="brandText">Yang</span>
+    </a>
+    <nav class="nav-links" aria-label="站点导航">
+      <a href="https://blog.98715.xyz">博客</a>
+      <a href="https://panel.98715.xyz">提交平台</a>
+      <a href="https://github.com/lcy523031-max" target="_blank" rel="noopener">GitHub</a>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换主题">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main class="container" id="main">
+  <section class="hero">
+    <div class="hero-visual">
+      <span class="ring-halo" aria-hidden="true"></span>
+      <span class="ring-arc" aria-hidden="true"></span>
+      <div class="ring-logo ring-xl" aria-hidden="true">
+        <img class="hero-avatar" id="heroAvatar" alt="" hidden>
+        <span class="hero-initial" id="heroInitial">Y</span>
+      </div>
+    </div>
+
+    <p class="eyebrow reveal"><span class="status-dot" aria-hidden="true"></span>在线 · 欢迎来访</p>
+    <h1 class="hero-name reveal" id="heroName">Yang</h1>
+    <p class="hero-sub reveal" id="heroSub">个人门户 —— 博客、影像节作品提交与联系方式，都在这里。</p>
+    <div class="hero-meta reveal">
+      <span class="chip"><span class="dot" aria-hidden="true"></span>98715.xyz</span>
+      <span class="chip mono">blog · panel · code</span>
+    </div>
+  </section>
+
+  <section class="grid" aria-label="站点入口">
+    <a class="card reveal" href="https://blog.98715.xyz">
+      <span class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      </span>
+      <span class="arrow" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg>
+      </span>
+      <span class="title-row"><h2>博客</h2><span class="tag">read</span></span>
+      <p>文章、随笔与技术记录。</p>
+    </a>
+
+    <a class="card reveal" href="https://panel.98715.xyz">
+      <span class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9M8.5 15.5 12 12l3.5 3.5"/></svg>
+      </span>
+      <span class="arrow" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg>
+      </span>
+      <span class="title-row"><h2>提交平台</h2><span class="tag">login</span></span>
+      <p>影像节作品提交、团队文件共享与协作。</p>
+    </a>
+
+    <a class="card reveal" href="https://github.com/lcy523031-max" target="_blank" rel="noopener">
+      <span class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .3C5.37.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.2 11.39.6.11.82-.26.82-.58 0-.29-.01-1.04-.02-2.04-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.1-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.29-1.23 3.29-1.23.65 1.66.24 2.87.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.63-5.47 5.92.43.37.81 1.1.81 2.22 0 1.61-.02 2.9-.02 3.29 0 .32.22.7.83.58A12 12 0 0 0 24 12.3C24 5.67 18.63.3 12 .3z"/></svg>
+      </span>
+      <span class="arrow" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg>
+      </span>
+      <span class="title-row"><h2>GitHub</h2><span class="tag">code</span></span>
+      <p>代码与开源项目。</p>
+    </a>
+  </section>
+
+  <section class="contact reveal" aria-labelledby="contactTitle">
+    <div class="contact-head">
+      <span class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </span>
+      <div>
+        <h2 id="contactTitle">联系我</h2>
+        <p>QQ 与邮箱都能直接找到我，也可以一键复制。</p>
+      </div>
+      <span class="tag">contact</span>
+    </div>
+
+    <div class="contact-grid">
+      <div class="contact-item">
+        <span class="contact-label">QQ</span>
+        <span class="contact-value mono">3838306280</span>
+        <div class="contact-actions">
+          <a class="btn primary" href="tencent://AddContact/?fromId=45&fromSubId=1&subcmd=all&uin=3838306280" rel="noopener">一键加好友</a>
+          <button class="btn" type="button" data-copy="3838306280">复制号码</button>
+        </div>
+      </div>
+
+      <div class="contact-item">
+        <span class="contact-label">邮箱 · QQ</span>
+        <span class="contact-value mono">2896707457@qq.com</span>
+        <div class="contact-actions">
+          <a class="btn" href="mailto:2896707457@qq.com">写邮件</a>
+          <button class="btn" type="button" data-copy="2896707457@qq.com">复制</button>
+        </div>
+      </div>
+
+      <div class="contact-item">
+        <span class="contact-label">邮箱 · Gmail</span>
+        <span class="contact-value mono">lcy523031@gmail.com</span>
+        <div class="contact-actions">
+          <a class="btn" href="mailto:lcy523031@gmail.com">写邮件</a>
+          <button class="btn" type="button" data-copy="lcy523031@gmail.com">复制</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <span>© <span id="year">2026</span> 98715.xyz</span>
+    <span class="mono">nav · blog · panel</span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var toastTimer = null;
+  function toast(message) {
+    var el = $('toast');
+    if (!el || !message) return;
+    el.textContent = message;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+
+  /* ---------------- 主题 ---------------- */
+  var themeBtn = $('themeBtn');
+  var sunIcon = themeBtn.querySelector('.i-sun');
+  var moonIcon = themeBtn.querySelector('.i-moon');
+
+  function syncThemeIcon() {
+    var dark = root.getAttribute('data-theme') === 'dark';
+    sunIcon.style.display = dark ? 'block' : 'none';
+    moonIcon.style.display = dark ? 'none' : 'block';
+    themeBtn.setAttribute('aria-label', dark ? '切换到亮色主题' : '切换到暗色主题');
+  }
+  syncThemeIcon();
+
+  themeBtn.addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') === 'dark';
+    if (dark) {
+      root.removeAttribute('data-theme');
+    } else {
+      root.setAttribute('data-theme', 'dark');
+    }
+    try { localStorage.setItem('theme', dark ? 'light' : 'dark'); } catch (e) {}
+    syncThemeIcon();
+  });
+
+  /* ---------------- 复制 ---------------- */
+  function legacyCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(area);
+    return ok;
+  }
+
+  function copyText(text) {
+    return new Promise(function (resolve) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { resolve(true); },
+          function () { resolve(legacyCopy(text)); }
+        );
+      } else {
+        resolve(legacyCopy(text));
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-copy]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var text = button.getAttribute('data-copy');
+      copyText(text).then(function (ok) {
+        if (!ok) { toast('复制失败，请手动选择'); return; }
+        var original = button.textContent;
+        button.textContent = '已复制';
+        button.classList.add('is-done');
+        toast('已复制：' + text);
+        setTimeout(function () {
+          button.textContent = original;
+          button.classList.remove('is-done');
+        }, 1400);
+      });
+    });
+  });
+
+  /* ---------------- 公告 ---------------- */
+  var announceBar = $('announceBar');
+  var announceText = $('announceText');
+  var announceIndex = $('announceIndex');
+  var announcements = [];
+  var announceTimer = null;
+  var announceCurrent = 0;
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function paintAnnouncement(index) {
+    if (!announcements.length) return;
+    announceCurrent = index % announcements.length;
+    announceText.textContent = announcements[announceCurrent].content;
+    announceIndex.textContent = announcements.length > 1
+      ? pad2(announceCurrent + 1) + ' / ' + pad2(announcements.length)
+      : '';
+  }
+
+  function rotateAnnouncement() {
+    if (announcements.length < 2) return;
+    announceText.classList.add('is-fading');
+    setTimeout(function () {
+      paintAnnouncement(announceCurrent + 1);
+      announceText.classList.remove('is-fading');
+    }, 220);
+  }
+
+  function renderAnnouncements(items) {
+    announcements = items;
+    if (!announcements.length) {
+      announceBar.hidden = true;
+      return;
+    }
+    announceBar.hidden = false;
+    paintAnnouncement(0);
+    if (announceTimer) clearInterval(announceTimer);
+    if (announcements.length > 1) {
+      announceTimer = setInterval(rotateAnnouncement, 5200);
+    }
+  }
+
+  /* ---------------- 头像 ---------------- */
+  var heroAvatar = $('heroAvatar');
+  var heroInitial = $('heroInitial');
+
+  function setAvatar(url, nickname) {
+    var initial = String(nickname || 'Y').trim().charAt(0);
+    heroInitial.textContent = initial ? initial.toUpperCase() : 'Y';
+
+    if (!url) {
+      heroAvatar.hidden = true;
+      heroInitial.hidden = false;
+      return;
+    }
+
+    heroAvatar.onload = function () {
+      heroAvatar.hidden = false;
+      heroInitial.hidden = true;
+    };
+    heroAvatar.onerror = function () {
+      heroAvatar.hidden = true;
+      heroInitial.hidden = false;
+      heroAvatar.removeAttribute('src');
+    };
+    heroAvatar.alt = (nickname || '头像') + ' 的头像';
+    heroAvatar.src = url;
+  }
+
+  /* ---------------- 拉取总后台公开资料 ---------------- */
+  var DEFAULT_NICKNAME = 'Yang';
+  var DEFAULT_AVATAR = 'assets/avatar.jpg';
+
+  function applyProfile(data) {
+    var nickname = (data && typeof data.nickname === 'string' && data.nickname.trim())
+      ? data.nickname.trim()
+      : DEFAULT_NICKNAME;
+
+    $('heroName').textContent = nickname;
+    $('brandText').textContent = nickname;
+    document.title = nickname + ' · 98715.xyz';
+    $('heroInitial').textContent = nickname.charAt(0).toUpperCase() || 'Y';
+
+    var avatar = (data && typeof data.avatar === 'string' && data.avatar.trim())
+      ? data.avatar.trim()
+      : DEFAULT_AVATAR;
+    setAvatar(avatar, nickname);
+
+    var items = (data && Array.isArray(data.announcements)) ? data.announcements : [];
+    renderAnnouncements(
+      items.filter(function (item) {
+        return item && typeof item.content === 'string' && item.content.trim();
+      })
+    );
+  }
+
+  function loadProfile() {
+    if (!window.fetch) {
+      applyProfile(null);
+      return;
+    }
+    fetch('/api/portal/public', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) { applyProfile(data); })
+      .catch(function () {
+        // 本地直接打开 / 接口暂不可用时用默认资料，页面照常可用
+        applyProfile(null);
+      });
+  }
+
+  /* ---------------- 滚动 / 入场 ---------------- */
+  var siteNav = $('siteNav');
+  function syncNav() {
+    siteNav.classList.toggle('is-scrolled', window.scrollY > 6);
+  }
+  window.addEventListener('scroll', syncNav, { passive: true });
+  syncNav();
+
+  var revealItems = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    revealItems.forEach(function (el) { io.observe(el); });
+  } else {
+    revealItems.forEach(function (el) { el.classList.add('in'); });
+  }
+
+  $('year').textContent = new Date().getFullYear();
+  loadProfile();
+})();
+</script>
+</body>
+</html>

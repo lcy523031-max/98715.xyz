@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="98715">
-  <rect width="64" height="64" rx="14" fill="#0a0a0b"/>
-  <text x="32" y="45" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="36" font-weight="700" fill="#f6f6f7">9</text>
+  <rect width="64" height="64" rx="16" fill="#0b0b0d"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#f59e0b" stroke-width="3"/>
+  <circle cx="32" cy="32" r="12" fill="none" stroke="#f59e0b" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="32" cy="32" r="4.5" fill="#f59e0b"/>
 </svg>

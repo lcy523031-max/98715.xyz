@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<title>维护中 · 98715.xyz</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0b0d'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%23f59e0b' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23f59e0b'/%3E%3C/svg%3E">
+<style>
+  /* 98715.xyz 维护页 —— 南孚「聚能环」：同心圆环 + 琥珀光晕，独立无外链 */
+  :root {
+    --bg: #070708;
+    --surface: #121215;
+    --text: #f5f5f7;
+    --text-2: #a6a6b0;
+    --text-3: #6d7078;
+    --hairline: rgba(255, 255, 255, 0.08);
+    --hairline-strong: rgba(255, 255, 255, 0.16);
+    --accent: #f5a623;
+    --accent-strong: #fbbf24;
+    --accent-glow: rgba(245, 166, 35, 0.34);
+    --ok: #16a34a;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f6f7;
+      --surface: #ffffff;
+      --text: #0a0a0b;
+      --text-2: #51525c;
+      --text-3: #9aa0a6;
+      --hairline: rgba(10, 10, 12, 0.08);
+      --hairline-strong: rgba(10, 10, 12, 0.16);
+      --accent: #f59e0b;
+      --accent-strong: #d97706;
+      --accent-glow: rgba(245, 158, 11, 0.22);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 32px 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    background-image:
+      radial-gradient(760px 460px at 50% 8%, var(--accent-glow), transparent 62%),
+      radial-gradient(520px 340px at 50% 100%, rgba(245, 158, 11, 0.06), transparent 66%);
+  }
+
+  .wrap { text-align: center; max-width: 520px; }
+
+  /* ---------- 聚能环：三层同心圆 + 旋转弧 + 光晕 ---------- */
+  .ring-stage {
+    position: relative;
+    width: 132px;
+    height: 132px;
+    margin: 0 auto 34px;
+    display: grid;
+    place-items: center;
+    animation: ring-in 0.8s cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+  .halo {
+    position: absolute;
+    inset: -40px;
+    border-radius: 999px;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 68%);
+    filter: blur(10px);
+    animation: halo-pulse 6s ease-in-out infinite;
+  }
+  .orbit {
+    position: absolute;
+    inset: -18px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+  }
+  .arc {
+    position: absolute;
+    inset: -6px;
+    border-radius: 999px;
+    padding: 1.5px;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0 50%,
+      color-mix(in srgb, var(--accent) 55%, transparent) 74%,
+      var(--accent) 90%,
+      transparent 100%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    animation: ring-spin 9s linear infinite;
+  }
+  .core {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--hairline));
+    box-shadow:
+      0 0 0 1px rgba(245, 158, 11, 0.16),
+      inset 0 0 26px rgba(245, 158, 11, 0.10),
+      0 0 44px rgba(245, 158, 11, 0.20);
+  }
+  .core::before {
+    content: "";
+    position: absolute;
+    inset: 14px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  }
+  .core::after {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 16px var(--accent);
+    animation: dot-pulse 2.4s ease-in-out infinite;
+  }
+
+  /* ---------- 文案 ---------- */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--hairline));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    color: var(--text-2);
+  }
+  .badge .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.16);
+    animation: dot-pulse 2s ease-in-out infinite;
+  }
+  h1 {
+    margin: 26px 0 14px;
+    font-size: clamp(2rem, 6.5vw, 3rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+  }
+  h1 .energy { color: var(--accent-strong); }
+  p.lead {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .time {
+    display: inline-block;
+    margin-top: 4px;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .mark {
+    margin-top: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    color: var(--text-3);
+  }
+  .mark::before,
+  .mark::after {
+    content: "";
+    width: 28px;
+    height: 1px;
+    background: var(--hairline-strong);
+  }
+  .mark .mono { font-family: var(--mono); }
+
+  @keyframes ring-in {
+    from { transform: scale(0.7); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  @keyframes ring-spin {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes halo-pulse {
+    0%, 100% { opacity: 0.7; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.06); }
+  }
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="ring-stage" aria-hidden="true">
+      <span class="halo"></span>
+      <span class="orbit"></span>
+      <span class="arc"></span>
+      <span class="core"></span>
+    </div>
+
+    <span class="badge"><span class="dot" aria-hidden="true"></span>维护中</span>
+    <h1>服务器正在<span class="energy">维护</span></h1>
+    <p class="lead">
+      预计 <span class="time">17:00 前</span> 恢复，感谢您的耐心等待。
+    </p>
+
+    <div class="mark"><span class="mono">98715.xyz</span></div>
+  </main>
+</body>
+</html>

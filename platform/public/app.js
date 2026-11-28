@@ -196,6 +196,241 @@
     return text ? text.slice(0, 1).toUpperCase() : '?';
   }
 
+  /* ============================== 传输进度组件 ============================== */
+
+  var TRANSFER_IDLE_DELAY = 1600;
+
+  function formatPercent(ratio) {
+    if (typeof ratio !== 'number' || !isFinite(ratio)) return '';
+    return Math.max(0, Math.min(100, Math.round(ratio * 100))) + '%';
+  }
+
+  /**
+   * 通用传输进度面板：上传 / 下载共用。
+   * update({ label, ratio, meta, done, error })：ratio 为 null 时显示不定进度动画。
+   */
+  function progressPanel(options) {
+    var opts = options || {};
+    var label = el('span', { class: 'progress-label', text: opts.idleLabel || '' });
+    var percent = el('span', { class: 'progress-percent', text: '' });
+    var fill = el('div', { class: 'progress-fill' });
+    var track = el(
+      'div',
+      { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' },
+      [fill]
+    );
+    var meta = el('div', { class: 'progress-meta', text: '' });
+    var panel = el('div', { class: 'progress-panel', hidden: true }, [
+      el('div', { class: 'progress-head' }, [label, percent]),
+      track,
+      meta,
+    ]);
+    var hideTimer = null;
+
+    function clearHideTimer() {
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+    }
+
+    function update(state) {
+      clearHideTimer();
+      if (!state) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      panel.classList.toggle('is-error', Boolean(state.error));
+      panel.classList.toggle(
+        'is-indeterminate',
+        state.ratio === null || state.ratio === undefined
+      );
+      label.textContent = state.label || opts.idleLabel || '';
+      meta.textContent = state.meta || '';
+
+      if (typeof state.ratio === 'number' && isFinite(state.ratio)) {
+        var ratio = Math.max(0, Math.min(1, state.ratio));
+        fill.style.width = (ratio * 100).toFixed(1) + '%';
+        percent.textContent = formatPercent(ratio);
+        track.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+      } else {
+        fill.style.width = '';
+        percent.textContent = '';
+        track.removeAttribute('aria-valuenow');
+      }
+
+      if (state.done) {
+        hideTimer = window.setTimeout(function () {
+          panel.hidden = true;
+        }, TRANSFER_IDLE_DELAY);
+      }
+    }
+
+    return {
+      node: panel,
+      update: update,
+    };
+  }
+
+  /**
+   * XHR 上传（multipart + upload.onprogress），替代 fetch 以获得上传进度。
+   * @returns {{promise: Promise<object>, xhr: XMLHttpRequest}}
+   */
+  function uploadWithProgress(path, formData, onProgress) {
+    var xhr = new XMLHttpRequest();
+    var promise = new Promise(function (resolve, reject) {
+      xhr.open('POST', path, true);
+      xhr.withCredentials = true;
+      xhr.responseType = 'text';
+
+      xhr.upload.addEventListener('progress', function (event) {
+        if (event.lengthComputable && onProgress) onProgress(event.loaded, event.total);
+      });
+
+      xhr.addEventListener('load', function () {
+        var data = null;
+        if (xhr.responseText) {
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (err) {
+            data = null;
+          }
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data || {});
+        } else {
+          reject(
+            new ApiError(
+              xhr.status,
+              (data && data.error) || '上传失败（HTTP ' + xhr.status + '）'
+            )
+          );
+        }
+      });
+      xhr.addEventListener('error', function () {
+        reject(new ApiError(0, '网络异常，上传失败'));
+      });
+      xhr.addEventListener('abort', function () {
+        reject(new ApiError(0, '上传已取消'));
+      });
+
+      xhr.send(formData);
+    });
+    return { promise: promise, xhr: xhr };
+  }
+
+  /** 把 Blob 另存为本地文件（下载完成后的落盘动作）。 */
+  function saveBlob(blob, filename) {
+    var objectUrl = URL.createObjectURL(blob);
+    var link = el('a', { href: objectUrl, download: filename || 'download' });
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () {
+      URL.revokeObjectURL(objectUrl);
+    }, 5000);
+  }
+
+  /**
+   * 带下载进度的保存：
+   * 优先 fetch + ReadableStream（用 Content-Length 计算百分比）；
+   * 浏览器不支持流式读取时回退到 XHR responseType='blob' + response.onprogress。
+   */
+  async function downloadWithProgress(path, filename, onProgress) {
+    if (window.fetch && typeof ReadableStream !== 'undefined') {
+      var response = await fetch(path, { credentials: 'same-origin' });
+      if (!response.ok) {
+        var message = '下载失败（HTTP ' + response.status + '）';
+        try {
+          var errorData = await response.json();
+          if (errorData && errorData.error) message = errorData.error;
+        } catch (err) {
+          /* 错误体不是 JSON，使用默认文案 */
+        }
+        throw new ApiError(response.status, message);
+      }
+
+      var total = Number(response.headers.get('Content-Length')) || 0;
+      var mime = response.headers.get('Content-Type') || 'application/octet-stream';
+
+      if (response.body && typeof response.body.getReader === 'function') {
+        var reader = response.body.getReader();
+        var chunks = [];
+        var received = 0;
+        for (;;) {
+          var step = await reader.read();
+          if (step.done) break;
+          chunks.push(step.value);
+          received += step.value.byteLength;
+          if (onProgress) onProgress(received, total);
+        }
+        var blob = new Blob(chunks, { type: mime });
+        saveBlob(blob, filename);
+        return blob.size;
+      }
+    }
+    return downloadWithXhr(path, filename, onProgress);
+  }
+
+  function downloadWithXhr(path, filename, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', path, true);
+      xhr.withCredentials = true;
+      xhr.responseType = 'blob';
+
+      xhr.addEventListener('progress', function (event) {
+        if (onProgress) onProgress(event.loaded, event.lengthComputable ? event.total : 0);
+      });
+      xhr.addEventListener('load', function () {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+          saveBlob(xhr.response, filename);
+          resolve(xhr.response.size);
+        } else {
+          reject(new ApiError(xhr.status, '下载失败（HTTP ' + xhr.status + '）'));
+        }
+      });
+      xhr.addEventListener('error', function () {
+        reject(new ApiError(0, '网络异常，下载失败'));
+      });
+      xhr.send();
+    });
+  }
+
+  /** 复制文本：优先 Clipboard API，非安全上下文回退 textarea + execCommand。 */
+  function copyText(text) {
+    var value = String(text === undefined || text === null ? '' : text);
+    function legacyCopy() {
+      try {
+        var area = el('textarea');
+        area.value = value;
+        area.setAttribute('readonly', 'readonly');
+        area.style.position = 'fixed';
+        area.style.top = '-1000px';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(area);
+        return ok;
+      } catch (err) {
+        return false;
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(value).then(
+        function () {
+          return true;
+        },
+        function () {
+          return legacyCopy();
+        }
+      );
+    }
+    return Promise.resolve(legacyCopy());
+  }
+
   /* ============================== API 封装 ============================== */
 
   class ApiError extends Error {
@@ -517,10 +752,11 @@
       el('div', { class: 'page-head' }, [
         el('div', null, [
           el('h1', { text: '我的工作台' }),
-          el('p', {
-            class: 'welcome-lead',
-            text: '欢迎回来，' + user.username + '。管理团队共享库，提交影像节作品。',
-          }),
+          el('p', { class: 'welcome-lead' }, [
+            '欢迎回来，',
+            el('strong', { class: 'energy-text', text: user.username }),
+            '。管理团队共享库，提交影像节作品。',
+          ]),
         ]),
         el('div', { class: 'head-actions' }, [
           el('a', { class: 'btn primary', href: '/submit', text: '提交作品' }),
@@ -541,7 +777,7 @@
       placeholder: '这个库用来共享什么？（可选）',
     });
     var createButton = el('button', { class: 'btn primary', type: 'submit', text: '创建库' });
-    var createForm = el('form', { class: 'card' }, [
+    var createForm = el('form', { class: 'card glow-card' }, [
       el('div', { class: 'section-head' }, [el('h2', { text: '新建共享库' })]),
       el('div', { class: 'inline-form' }, [
         field('库名称', nameInput, 'grow'),
@@ -550,6 +786,28 @@
       ]),
     ]);
     body.appendChild(createForm);
+
+    /* -------- 凭邀请码加入库 -------- */
+    var joinCodeInput = input('text', {
+      id: 'joinCode',
+      maxlength: '16',
+      placeholder: '例如：A7K2M9QX',
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    var joinButton = el('button', { class: 'btn', type: 'submit', text: '加入库' });
+    var joinForm = el('form', { class: 'card glow-card join-card' }, [
+      el('div', { class: 'section-head' }, [el('h2', { text: '加入共享库' })]),
+      el('p', {
+        class: 'hint join-hint',
+        text: '向库所有者索取 8 位邀请码，输入后即可加入并共享文件。',
+      }),
+      el('div', { class: 'inline-form' }, [
+        field('邀请码', joinCodeInput, 'grow'),
+        joinButton,
+      ]),
+    ]);
+    body.appendChild(joinForm);
 
     var libListItem = el('div', { id: 'libList' }, [el('div', { class: 'loading', text: '加载中…' })]);
     body.appendChild(
@@ -594,7 +852,7 @@
         var grid = el('div', { class: 'lib-grid' });
         libraries.forEach(function (library) {
           var isOwner = library.my_role === 'owner';
-          var card = el('a', { class: 'card lib-card', href: '/library/' + library.id }, [
+          var card = el('a', { class: 'card lib-card glow-card', href: '/library/' + library.id }, [
             el('div', { class: 'lib-top' }, [
               el('h3', { text: library.name }),
               el('span', {
@@ -604,8 +862,14 @@
             ]),
             el('p', { class: 'lib-desc', text: library.description || '暂无简介' }),
             el('div', { class: 'lib-stats' }, [
-              el('span', { text: library.member_count + ' 位成员' }),
-              el('span', { text: library.file_count + ' 个文件' }),
+              el('span', null, [
+                el('strong', { class: 'energy-num', text: String(library.member_count) }),
+                ' 位成员',
+              ]),
+              el('span', null, [
+                el('strong', { class: 'energy-num', text: String(library.file_count) }),
+                ' 个文件',
+              ]),
             ]),
             el('div', { class: 'lib-foot' }, [
               el('span', { class: 'meta', text: '创建于 ' + formatDate(library.created_at) }),
@@ -695,15 +959,43 @@
       }
       setBusy(createButton, true, '创建中…');
       try {
-        await api('/api/libraries', { method: 'POST', json: { name: name, description: description } });
+        var created = await api('/api/libraries', {
+          method: 'POST',
+          json: { name: name, description: description },
+        });
         nameInput.value = '';
         descInput.value = '';
-        toast('库已创建');
+        var createdCode = created && created.library && created.library.invite_code;
+        toast(createdCode ? '库已创建，邀请码 ' + createdCode : '库已创建');
         await loadLibraries();
       } catch (err) {
         toast(err.message, true);
       } finally {
         setBusy(createButton, false);
+      }
+    });
+
+    joinForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var code = joinCodeInput.value.replace(/[\s-]+/g, '').toUpperCase();
+      if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code)) {
+        toast('请输入 8 位邀请码（字母或数字）', true);
+        joinCodeInput.focus();
+        return;
+      }
+      setBusy(joinButton, true, '加入中…');
+      try {
+        var joined = await api('/api/libraries/join', {
+          method: 'POST',
+          json: { code: code },
+        });
+        joinCodeInput.value = '';
+        toast('已加入「' + ((joined.library && joined.library.name) || '共享库') + '」');
+        await loadLibraries();
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setBusy(joinButton, false);
       }
     });
 
@@ -747,6 +1039,7 @@
 
     function render(library, members, files) {
       var isOwner = library.my_role === 'owner';
+      var inviteCode = library.invite_code || '';
       clear(body);
 
       var headActions = el('div', { class: 'head-actions' }, [
@@ -794,6 +1087,60 @@
           headActions,
         ])
       );
+
+      /* -------- 邀请码（仅 owner / admin 可见，后端已按角色过滤） -------- */
+      if (inviteCode) {
+        var codeText = el('span', { class: 'invite-code', text: inviteCode });
+        var copyCodeButton = el('button', { class: 'btn sm', type: 'button', text: '复制邀请码' });
+        var regenCodeButton = el('button', {
+          class: 'btn sm',
+          type: 'button',
+          text: '重新生成',
+        });
+
+        copyCodeButton.addEventListener('click', function () {
+          copyText(inviteCode).then(function (ok) {
+            toast(ok ? '邀请码已复制' : '复制失败，请手动选择复制', !ok);
+          });
+        });
+        regenCodeButton.addEventListener('click', function () {
+          if (!window.confirm('重新生成后旧邀请码立即失效，已加入的成员不受影响。确定继续？')) return;
+          setBusy(regenCodeButton, true, '生成中…');
+          api('/api/libraries/' + libraryId + '/invite-code', { method: 'POST' })
+            .then(function (data) {
+              inviteCode = (data && data.invite_code) || '';
+              codeText.textContent = inviteCode;
+              toast('已生成新的邀请码');
+              setBusy(regenCodeButton, false);
+            })
+            .catch(function (err) {
+              toast(err.message, true);
+              setBusy(regenCodeButton, false);
+            });
+        });
+
+        body.appendChild(
+          el('section', { class: 'section' }, [
+            el('div', { class: 'section-head' }, [
+              el('h2', { text: '邀请团队成员' }),
+              el('span', { class: 'meta', text: '邀请码仅库所有者与管理员可见' }),
+            ]),
+            el('div', { class: 'card glow-card invite-card' }, [
+              el('div', { class: 'invite-main' }, [
+                el('div', { class: 'invite-info' }, [
+                  el('div', { class: 'invite-label', text: '当前邀请码' }),
+                  codeText,
+                  el('div', {
+                    class: 'hint',
+                    text: '发给团队成员：对方注册并通过审核后，在仪表盘输入邀请码即可加入本库。',
+                  }),
+                ]),
+                el('div', { class: 'invite-actions' }, [copyCodeButton, regenCodeButton]),
+              ]),
+            ]),
+          ])
+        );
+      }
 
       /* -------- 成员 -------- */
       var memberList = el('div', { class: 'member-list' });
@@ -888,6 +1235,56 @@
       );
 
       /* -------- 文件 -------- */
+      var transferProgress = progressPanel({ idleLabel: '传输进度' });
+      var downloading = false;
+
+      function startDownload(filename, url) {
+        if (downloading) {
+          toast('正在下载另一个文件，请稍候', true);
+          return;
+        }
+        downloading = true;
+        var lastReceived = 0;
+        transferProgress.update({
+          label: '正在下载 ' + filename,
+          ratio: null,
+          meta: '正在连接…',
+        });
+        downloadWithProgress(url, filename, function (received, total) {
+          lastReceived = received;
+          transferProgress.update({
+            label: '正在下载 ' + filename,
+            ratio: total ? received / total : null,
+            meta:
+              '已下载 ' +
+              formatBytes(received) +
+              (total ? ' / ' + formatBytes(total) : ''),
+          });
+        })
+          .then(function (size) {
+            transferProgress.update({
+              label: '下载完成',
+              ratio: 1,
+              meta: filename + ' · ' + formatBytes(size || lastReceived),
+              done: true,
+            });
+            toast('已开始保存：' + filename);
+          })
+          .catch(function (err) {
+            transferProgress.update({
+              label: '下载失败',
+              ratio: null,
+              meta: err.message,
+              error: true,
+              done: true,
+            });
+            toast(err.message, true);
+          })
+          .then(function () {
+            downloading = false;
+          });
+      }
+
       var fileInput = el('input', { type: 'file', id: 'uploadFile', name: 'file' });
       var uploadButton = el('button', { class: 'btn primary', type: 'submit', text: '上传' });
       var uploadForm = el('form', { class: 'upload-box' }, [
@@ -902,37 +1299,78 @@
         ]),
         el('div', { class: 'upload-controls' }, [fileInput, uploadButton]),
       ]);
-      uploadForm.addEventListener('submit', async function (event) {
+      uploadForm.addEventListener('submit', function (event) {
         event.preventDefault();
         if (!fileInput.files || !fileInput.files.length) {
           toast('请选择要上传的文件', true);
           return;
         }
+        var file = fileInput.files[0];
         var formData = new FormData();
-        formData.append('file', fileInput.files[0]);
+        formData.append('file', file);
+
         setBusy(uploadButton, true, '上传中…');
-        try {
-          await api('/api/libraries/' + libraryId + '/files', {
-            method: 'POST',
-            body: formData,
+        transferProgress.update({
+          label: '正在上传 ' + file.name,
+          ratio: 0,
+          meta: '0% · ' + formatBytes(file.size),
+        });
+
+        uploadWithProgress(
+          '/api/libraries/' + libraryId + '/files',
+          formData,
+          function (loaded, total) {
+            transferProgress.update({
+              label: '正在上传 ' + file.name,
+              ratio: total ? loaded / total : null,
+              meta: formatBytes(loaded) + ' / ' + formatBytes(total || file.size),
+            });
+          }
+        ).promise
+          .then(function () {
+            transferProgress.update({
+              label: '上传完成',
+              ratio: 1,
+              meta: file.name + ' · ' + formatBytes(file.size),
+              done: true,
+            });
+            toast('上传成功：' + file.name);
+            fileInput.value = '';
+            setBusy(uploadButton, false);
+            return load();
+          })
+          .catch(function (err) {
+            transferProgress.update({
+              label: '上传失败',
+              ratio: null,
+              meta: err.message,
+              error: true,
+              done: true,
+            });
+            toast(err.message, true);
+            setBusy(uploadButton, false);
           });
-          toast('上传成功');
-          await load();
-        } catch (err) {
-          toast(err.message, true);
-          setBusy(uploadButton, false);
-        }
       });
 
       var fileRows = files.map(function (file) {
         var actions = el('div', { class: 'row-actions' });
-        actions.appendChild(
-          el('a', {
-            class: 'btn sm',
-            href: '/api/libraries/' + libraryId + '/files/' + file.id + '/download',
-            text: '下载',
-          })
-        );
+        var downloadUrl = '/api/libraries/' + libraryId + '/files/' + file.id + '/download';
+        var downloadLink = el('a', { class: 'btn sm', href: downloadUrl, text: '下载' });
+        downloadLink.addEventListener('click', function (event) {
+          // 保留 Ctrl/Cmd/中键等原生打开方式，普通左键点击走带进度的保存流程。
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.button !== 0
+          ) {
+            return;
+          }
+          event.preventDefault();
+          startDownload(file.name, downloadUrl);
+        });
+        actions.appendChild(downloadLink);
         if (isOwner || file.uploader_id === user.id) {
           var deleteFileButton = el('button', {
             class: 'btn sm danger',
@@ -970,6 +1408,7 @@
             el('span', { class: 'meta', text: files.length + ' 个文件' }),
           ]),
           uploadForm,
+          transferProgress.node,
           el('div', { class: 'section' }, [
             buildTable(['文件名', '大小', '上传者', '上传时间', '操作'], fileRows, '还没有文件，上传第一个吧'),
           ]),
@@ -1016,7 +1455,8 @@
     });
     var submitButton = el('button', { class: 'btn primary', type: 'submit', text: '提交作品' });
 
-    var form = el('form', { class: 'card' }, [
+    var submitProgress = progressPanel({ idleLabel: '上传进度' });
+    var form = el('form', { class: 'card glow-card' }, [
       field('作品标题', titleInput),
       el('div', { class: 'form-row' }, [
         field('分类', categorySelect),
@@ -1024,6 +1464,7 @@
       ]),
       field('作品简介', descInput),
       el('div', { class: 'form-actions' }, [submitButton]),
+      submitProgress.node,
     ]);
     body.appendChild(form);
 
@@ -1102,24 +1543,52 @@
       formData.append('title', title);
       formData.append('description', description);
       formData.append('category', category);
-      if (fileInput.files && fileInput.files.length) {
+      var hasFile = Boolean(fileInput.files && fileInput.files.length);
+      if (hasFile) {
         formData.append('file', fileInput.files[0]);
       }
 
       setBusy(submitButton, true, '提交中…');
-      try {
-        await api('/api/submissions', { method: 'POST', body: formData });
-        toast('作品已提交');
-        titleInput.value = '';
-        descInput.value = '';
-        fileInput.value = '';
-        categorySelect.value = CATEGORIES[0];
-        await loadMine();
-      } catch (err) {
-        toast(err.message, true);
-      } finally {
-        setBusy(submitButton, false);
-      }
+      submitProgress.update({
+        label: hasFile ? '正在上传附件并提交…' : '正在提交作品…',
+        ratio: hasFile ? 0 : null,
+        meta: hasFile ? '0% · ' + formatBytes(fileInput.files[0].size) : '',
+      });
+
+      uploadWithProgress('/api/submissions', formData, function (loaded, total) {
+        submitProgress.update({
+          label: '正在上传附件…',
+          ratio: total ? loaded / total : null,
+          meta: formatBytes(loaded) + (total ? ' / ' + formatBytes(total) : ''),
+        });
+      }).promise
+        .then(function () {
+          submitProgress.update({
+            label: '提交完成',
+            ratio: 1,
+            meta: '',
+            done: true,
+          });
+          toast('作品已提交');
+          titleInput.value = '';
+          descInput.value = '';
+          fileInput.value = '';
+          categorySelect.value = CATEGORIES[0];
+          return loadMine();
+        })
+        .catch(function (err) {
+          submitProgress.update({
+            label: '提交失败',
+            ratio: null,
+            meta: err.message,
+            error: true,
+            done: true,
+          });
+          toast(err.message, true);
+        })
+        .then(function () {
+          setBusy(submitButton, false);
+        });
     });
 
     await loadMine();
@@ -1149,6 +1618,21 @@
     var usersHolder = el('div', { id: 'adminUsers' }, [el('div', { class: 'loading', text: '加载中…' })]);
     var submissionsHolder = el('div', { id: 'adminSubmissions' }, [
       el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    var librariesHolder = el('div', { id: 'adminLibraries' }, [
+      el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    var librarySelect = el('select', { id: 'adminLibSelect', class: 'input' });
+    var inviteUserInput = input('text', {
+      id: 'adminInviteUser',
+      maxlength: '24',
+      placeholder: '对方需已注册并通过审核',
+    });
+    var inviteUserButton = el('button', { class: 'btn', type: 'submit', text: '邀请加入' });
+    var inviteLibraryForm = el('form', { class: 'inline-form invite-library-form' }, [
+      field('目标库', librarySelect, 'grow'),
+      field('用户名', inviteUserInput, 'grow'),
+      inviteUserButton,
     ]);
 
     var statusTabs = [
@@ -1183,6 +1667,31 @@
         el('div', { class: 'section-head' }, [el('h2', { text: '用户审核' })]),
         tabBar,
         usersHolder,
+      ])
+    );
+    body.appendChild(
+      el('section', { class: 'section' }, [
+        el('div', { class: 'section-head' }, [
+          el('h2', { text: '共享库' }),
+          el('button', {
+            class: 'btn sm',
+            type: 'button',
+            text: '刷新',
+            on: {
+              click: function () {
+                loadAdminLibraries();
+              },
+            },
+          }),
+        ]),
+        el('div', { class: 'card glow-card admin-invite-card' }, [
+          el('p', {
+            class: 'hint',
+            text: '管理员可邀请任意已审核用户加入任意库（无需是该库成员）；邀请后成员可上传、下载共享文件。',
+          }),
+          inviteLibraryForm,
+        ]),
+        librariesHolder,
       ])
     );
     body.appendChild(
@@ -1293,6 +1802,121 @@
       }
     }
 
+    async function loadAdminLibraries() {
+      var holder = $('#adminLibraries');
+      if (!holder) return;
+      try {
+        var data = await api('/api/admin/libraries');
+        var libraries = data.libraries || [];
+        clear(holder);
+
+        // 同步「邀请加入」下拉框的库选项（保留当前选择）。
+        var select = $('#adminLibSelect');
+        var previousId = select.value;
+        clear(select);
+        libraries.forEach(function (library) {
+          select.appendChild(
+            el('option', {
+              value: String(library.id),
+              text:
+                library.name +
+                '（所有者 ' +
+                (library.owner_username || '—') +
+                '）',
+            })
+          );
+        });
+        if (
+          previousId &&
+          libraries.some(function (item) {
+            return String(item.id) === previousId;
+          })
+        ) {
+          select.value = previousId;
+        } else if (libraries.length) {
+          select.value = String(libraries[0].id);
+        }
+
+        if (!libraries.length) {
+          holder.appendChild(el('div', { class: 'empty', text: '还没有共享库' }));
+          return;
+        }
+
+        var rows = libraries.map(function (library) {
+          var codeCell = el('div', { class: 'admin-lib-code-row' }, [
+            el('span', { class: 'mono admin-lib-code', text: library.invite_code || '—' }),
+          ]);
+          if (library.invite_code) {
+            var copyCodeButton = el('button', {
+              class: 'btn sm ghost',
+              type: 'button',
+              text: '复制',
+            });
+            copyCodeButton.addEventListener('click', function () {
+              copyText(library.invite_code).then(function (ok) {
+                toast(ok ? '邀请码已复制' : '复制失败，请手动复制', !ok);
+              });
+            });
+            codeCell.appendChild(copyCodeButton);
+          }
+          return [
+            cell(el('span', { text: library.name }), 'wrap'),
+            cell(library.owner_username || '—'),
+            cell(
+              el('strong', { class: 'energy-num', text: String(library.member_count) }),
+              'nowrap'
+            ),
+            cell(
+              el('strong', { class: 'energy-num', text: String(library.file_count) }),
+              'nowrap'
+            ),
+            cell([codeCell], 'nowrap'),
+            cell(formatDate(library.created_at), 'nowrap'),
+          ];
+        });
+        holder.appendChild(
+          buildTable(
+            ['库名', '所有者', '成员数', '文件数', '邀请码', '创建时间'],
+            rows,
+            '还没有共享库'
+          )
+        );
+      } catch (err) {
+        clear(holder);
+        holder.appendChild(errorBlock(err));
+      }
+    }
+
+    inviteLibraryForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var libraryId = Number(librarySelect.value);
+      var username = inviteUserInput.value.trim();
+      if (!libraryId) {
+        toast('请先选择要加入的库', true);
+        return;
+      }
+      if (!username) {
+        toast('请输入要邀请的用户名', true);
+        inviteUserInput.focus();
+        return;
+      }
+
+      setBusy(inviteUserButton, true, '邀请中…');
+      try {
+        await api('/api/admin/libraries/' + libraryId + '/members', {
+          method: 'POST',
+          json: { username: username },
+        });
+        toast('已邀请 ' + username + ' 加入该库');
+        inviteUserInput.value = '';
+        await loadAdminLibraries();
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setBusy(inviteUserButton, false);
+      }
+    });
+
     async function loadSubmissions() {
       var holder = $('#adminSubmissions');
       if (!holder) return;
@@ -1336,7 +1960,7 @@
       }
     }
 
-    await Promise.all([loadUsers(), loadSubmissions()]);
+    await Promise.all([loadUsers(), loadAdminLibraries(), loadSubmissions()]);
   }
 
   /* ============================== 路由 ============================== */

@@ -8,6 +8,8 @@
     currentId: null,
     dirty: false,
     saving: false,
+    uploading: false,
+    range: null,
     toastTimer: null,
   };
 
@@ -45,6 +47,17 @@
     wordCount: byId('wordCount'),
     savedAt: byId('savedAt'),
     toast: byId('toast'),
+    uploadImageBtn: byId('uploadImageBtn'),
+    imageFileInput: byId('imageFileInput'),
+    uploadProgress: byId('uploadProgress'),
+    uploadProgressBar: byId('uploadProgressBar'),
+    uploadProgressText: byId('uploadProgressText'),
+    colorBtn: byId('colorBtn'),
+    colorPopover: byId('colorPopover'),
+    colorSwatches: byId('colorSwatches'),
+    colorInput: byId('colorInput'),
+    colorApplyBtn: byId('colorApplyBtn'),
+    colorCloseBtn: byId('colorCloseBtn'),
   };
 
   function toggle(el, visible) {
@@ -239,6 +252,249 @@
     state.dirty = true;
   }
 
+  /* --------------------- 光标 / 选区（图片与颜色插入） ------------------- */
+
+  function clampOffset(value, max) {
+    var n = typeof value === 'number' && isFinite(value) ? value : 0;
+    return Math.max(0, Math.min(n, max));
+  }
+
+  function rememberSelection() {
+    var input = els.contentInput;
+    if (!input) return;
+    state.range = { start: input.selectionStart, end: input.selectionEnd };
+  }
+
+  function selectedRange() {
+    var input = els.contentInput;
+    var max = input.value.length;
+    var range = state.range || { start: input.selectionStart, end: input.selectionEnd };
+    var start = clampOffset(range.start, max);
+    var end = clampOffset(range.end, max);
+    if (end < start) end = start;
+    return { start: start, end: end };
+  }
+
+  function insertSnippet(snippet, innerOffset, innerLength) {
+    var input = els.contentInput;
+    if (!input) return;
+    var range = selectedRange();
+    input.focus();
+    if (typeof input.setRangeText === 'function') {
+      input.setRangeText(snippet, range.start, range.end, 'end');
+    } else {
+      input.value = input.value.slice(0, range.start) + snippet + input.value.slice(range.end);
+      input.selectionStart = input.selectionEnd = range.start + snippet.length;
+    }
+    if (typeof innerOffset === 'number') {
+      var innerStart = range.start + innerOffset;
+      input.setSelectionRange(innerStart, innerStart + (innerLength || 0));
+    }
+    state.range = { start: input.selectionStart, end: input.selectionEnd };
+    markDirty();
+    updateWordCount();
+  }
+
+  if (els.contentInput) {
+    ['keyup', 'mouseup', 'select', 'click', 'blur', 'input'].forEach(function (type) {
+      els.contentInput.addEventListener(type, rememberSelection);
+    });
+  }
+
+  /* ------------------------------ 图片上传 ------------------------------ */
+
+  var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+  var IMAGE_TYPE_RE = /^image\/(?:jpeg|png|gif|webp)$/;
+
+  function setUploading(active) {
+    state.uploading = active;
+    if (els.uploadImageBtn) els.uploadImageBtn.disabled = active;
+    if (els.imageFileInput) els.imageFileInput.disabled = active;
+  }
+
+  function showUploadProgress(percent) {
+    if (!els.uploadProgress) return;
+    var pct = Math.max(0, Math.min(100, Math.round(percent)));
+    els.uploadProgress.hidden = false;
+    if (els.uploadProgressBar) els.uploadProgressBar.style.width = pct + '%';
+    if (els.uploadProgressText) els.uploadProgressText.textContent = pct < 100 ? pct + '%' : '处理中…';
+  }
+
+  function hideUploadProgress() {
+    if (!els.uploadProgress) return;
+    els.uploadProgress.hidden = true;
+    if (els.uploadProgressBar) els.uploadProgressBar.style.width = '0%';
+    if (els.uploadProgressText) els.uploadProgressText.textContent = '0%';
+  }
+
+  function insertImageMarkdown(url) {
+    var input = els.contentInput;
+    var range = selectedRange();
+    // 图片单独成行：光标前不是换行时补一个
+    var prefix = range.start > 0 && input.value.charAt(range.start - 1) !== '\n' ? '\n' : '';
+    insertSnippet(prefix + '![](' + url + ')\n');
+  }
+
+  function uploadImage(file) {
+    if (!file || state.uploading) return;
+    if (!IMAGE_TYPE_RE.test(String(file.type || '').toLowerCase())) {
+      toast('只支持 jpg / png / gif / webp 图片', true);
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast('图片不能超过 10MB', true);
+      return;
+    }
+
+    var form = new FormData();
+    form.append('file', file, file.name);
+
+    var xhr = new XMLHttpRequest();
+    setUploading(true);
+    showUploadProgress(0);
+
+    xhr.open('POST', '/api/upload', true);
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = function (event) {
+      if (event.lengthComputable && event.total > 0) {
+        showUploadProgress((event.loaded / event.total) * 100);
+      }
+    };
+
+    xhr.onload = function () {
+      setUploading(false);
+      hideUploadProgress();
+      var data = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch (err) {
+        data = null;
+      }
+      if (xhr.status === 401) {
+        state.user = null;
+        showLogin();
+        return;
+      }
+      if (xhr.status === 413) {
+        toast('图片不能超过 10MB', true);
+        return;
+      }
+      if (xhr.status < 200 || xhr.status >= 300 || !data || !data.url) {
+        toast((data && data.message) || '上传失败，请重试', true);
+        return;
+      }
+      insertImageMarkdown(data.url);
+      toast('图片已插入');
+    };
+
+    xhr.onerror = function () {
+      setUploading(false);
+      hideUploadProgress();
+      toast('网络错误，上传失败', true);
+    };
+
+    xhr.ontimeout = xhr.onerror;
+    xhr.onabort = function () {
+      setUploading(false);
+      hideUploadProgress();
+    };
+
+    xhr.send(form);
+  }
+
+  if (els.uploadImageBtn) {
+    els.uploadImageBtn.addEventListener('click', function () {
+      if (state.uploading) return;
+      rememberSelection();
+      if (els.imageFileInput) {
+        els.imageFileInput.value = '';
+        els.imageFileInput.click();
+      }
+    });
+  }
+
+  if (els.imageFileInput) {
+    els.imageFileInput.addEventListener('change', function () {
+      var files = els.imageFileInput.files;
+      if (files && files[0]) uploadImage(files[0]);
+    });
+  }
+
+  /* ------------------------------ 文字颜色 ------------------------------ */
+
+  var HEX_COLOR_RE = /^#[0-9a-f]{6}$/;
+
+  function openColorPopover() {
+    if (!els.colorPopover) return;
+    rememberSelection();
+    els.colorPopover.hidden = false;
+    if (els.colorBtn) els.colorBtn.setAttribute('aria-expanded', 'true');
+    if (els.colorInput) els.colorInput.focus();
+  }
+
+  function closeColorPopover() {
+    if (!els.colorPopover) return;
+    els.colorPopover.hidden = true;
+    if (els.colorBtn) els.colorBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function applyColor(rawColor) {
+    var color = String(rawColor || '').trim().toLowerCase();
+    if (!HEX_COLOR_RE.test(color)) {
+      toast('颜色格式不正确，请使用 #rrggbb', true);
+      return;
+    }
+    var input = els.contentInput;
+    var range = selectedRange();
+    var selected = input.value.slice(range.start, range.end);
+    var inner = selected || '彩色文字';
+    var open = '<span style="color:' + color + '">';
+    insertSnippet(open + inner + '</span>', open.length, inner.length);
+    closeColorPopover();
+  }
+
+  if (els.colorBtn) {
+    els.colorBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (!els.colorPopover) return;
+      if (els.colorPopover.hidden) openColorPopover();
+      else closeColorPopover();
+    });
+  }
+
+  if (els.colorSwatches) {
+    els.colorSwatches.addEventListener('click', function (event) {
+      var target = event.target;
+      while (target && target !== els.colorSwatches && !target.classList.contains('color-swatch')) {
+        target = target.parentNode;
+      }
+      if (!target || target === els.colorSwatches) return;
+      applyColor(target.getAttribute('data-color'));
+    });
+  }
+
+  if (els.colorApplyBtn) {
+    els.colorApplyBtn.addEventListener('click', function () {
+      applyColor(els.colorInput ? els.colorInput.value : '');
+    });
+  }
+
+  if (els.colorCloseBtn) {
+    els.colorCloseBtn.addEventListener('click', closeColorPopover);
+  }
+
+  document.addEventListener('click', function (event) {
+    if (!els.colorPopover || els.colorPopover.hidden) return;
+    if (els.colorPopover.contains(event.target)) return;
+    if (els.colorBtn && els.colorBtn.contains(event.target)) return;
+    closeColorPopover();
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' || event.key === 'Esc') closeColorPopover();
+  });
+
   function setEditorBadge(post) {
     if (!post) {
       els.statusBadge.textContent = '新文章';
@@ -263,6 +519,7 @@
     els.tagsInput.value = post.tags || '';
     els.excerptInput.value = post.excerpt || '';
     els.contentInput.value = post.content || '';
+    state.range = null;
     setEditorBadge(post);
     els.viewBtn.hidden = !post.slug;
     els.deleteBtn.hidden = false;
@@ -279,6 +536,7 @@
     els.tagsInput.value = '';
     els.excerptInput.value = '';
     els.contentInput.value = '';
+    state.range = null;
     setEditorBadge(null);
     els.viewBtn.hidden = true;
     els.deleteBtn.hidden = true;

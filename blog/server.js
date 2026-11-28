@@ -9,14 +9,16 @@
 
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs');
 
 const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 
-const { db, DB_PATH } = require('./db');
+const { db, DB_PATH, DATA_DIR } = require('./db');
 const {
   setSessionCookie,
   clearSessionCookie,
@@ -33,6 +35,11 @@ const { LIMITS, validatePostInput, finalizeExcerpt } = require('./validate');
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 3001;
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 单文件 10MB
+
+// 首次启动自动创建图片目录（data/uploads 已在 .gitignore 中忽略）
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const app = express();
 app.set('trust proxy', 1);
@@ -48,7 +55,10 @@ app.use(
         'default-src': ["'self'"],
         'script-src': ["'self'"],
         'script-src-attr': ["'none'"],
-        'style-src': ["'self'"],
+        // 彩色文字使用 <span style="color:...">，因此 style 属性必须放行；
+        // 正文里的 style 已由 markdown.js 的净化器限制为「span + 合法 color」，
+        // 其余标签 / 属性 / 声明都会被丢弃，模板自身也不含内联样式。
+        'style-src': ["'self'", "'unsafe-inline'"],
         'img-src': ["'self'", 'data:', 'https:'],
         'font-src': ["'self'"],
         'connect-src': ["'self'"],
@@ -126,6 +136,67 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   handler: (req, res) => {
     res.status(429).json({ error: 'too_many_requests', message: '尝试过于频繁，请稍后再试' });
+  },
+});
+
+/* ------------------------------- 图片上传配置 -------------------------- */
+
+// 扩展名白名单 → 期望 MIME；两边同时匹配才接收
+const UPLOAD_TYPES = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+]);
+const UPLOAD_MIMES = new Set(UPLOAD_TYPES.values());
+const UPLOAD_ACCEPT = [...UPLOAD_TYPES.keys()].map((ext) => `.${ext}`).join(' / ');
+
+function uploadExtension(originalName) {
+  const name = typeof originalName === 'string' ? originalName : '';
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) return null;
+  const ext = name.slice(dot + 1).toLowerCase();
+  return UPLOAD_TYPES.has(ext) ? ext : null;
+}
+
+function uploadError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+const uploadStorage = multer.diskStorage({
+  destination(req, file, cb) {
+    cb(null, UPLOAD_DIR);
+  },
+  filename(req, file, cb) {
+    // 随机文件名：不沿用用户文件名，避免路径穿越、覆盖与可执行扩展名
+    const ext = uploadExtension(file.originalname) || 'jpg';
+    cb(null, `${Date.now().toString(36)}-${crypto.randomBytes(12).toString('hex')}.${ext}`);
+  },
+});
+
+const upload = multer({
+  storage: uploadStorage,
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 8, parts: 16 },
+  fileFilter(req, file, cb) {
+    const ext = uploadExtension(file.originalname);
+    const mime = String(file.mimetype || '').toLowerCase();
+    if (!ext || !UPLOAD_MIMES.has(mime)) {
+      return cb(uploadError('unsupported_type', `只支持 ${UPLOAD_ACCEPT} 图片`));
+    }
+    return cb(null, true);
+  },
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({ error: 'too_many_requests', message: '上传过于频繁，请稍后再试' });
   },
 });
 
@@ -308,7 +379,56 @@ app.delete('/api/posts/:id', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+/* ------------------------------- 图片上传 ------------------------------ */
+
+// multipart 上传单张图片：字段名 file，磁盘存储到 blog/data/uploads/
+app.post('/api/upload', requireAuth, uploadLimiter, (req, res) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ error: 'file_too_large', message: '图片不能超过 10MB' });
+      }
+      if (err.code === 'unsupported_type') {
+        return res.status(415).json({ error: 'unsupported_type', message: err.message });
+      }
+      if (err.code === 'LIMIT_UNEXPECTED_FILE') {
+        return res.status(400).json({ error: 'invalid_field', message: '上传字段名必须是 file' });
+      }
+      console.error('[blog] upload failed:', err && err.message ? err.message : err);
+      return res.status(400).json({ error: 'upload_failed', message: '上传失败，请重试' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'no_file', message: '请选择要上传的图片' });
+    }
+
+    return res.status(201).json({
+      ok: true,
+      url: `/uploads/${req.file.filename}`,
+      filename: req.file.filename,
+      size: req.file.size,
+      mime: req.file.mimetype,
+    });
+  });
+});
+
 /* ------------------------------- 静态页面 ------------------------------ */
+
+// 上传的图片：长期缓存 + nosniff，避免内容被当作 HTML/脚本执行
+app.use(
+  '/uploads',
+  express.static(UPLOAD_DIR, {
+    index: false,
+    dotfiles: 'ignore',
+    maxAge: '30d',
+    immutable: true,
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+      res.setHeader('Content-Disposition', 'inline');
+    },
+  })
+);
 
 app.use(
   express.static(PUBLIC_DIR, {
