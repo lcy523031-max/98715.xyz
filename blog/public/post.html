@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文章 · 98715</title>
+<meta name="description" content="98715 的博客文章。">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/" aria-label="98715 博客首页">
+      <span class="brand-mark">9</span>
+      <span class="brand-name">98715<span class="brand-sub">blog</span></span>
+    </a>
+    <nav class="topnav" aria-label="主导航">
+      <a href="/">文章</a>
+      <a class="hide-sm" href="https://98715.xyz" target="_blank" rel="noopener">门户</a>
+      <a href="/admin">写作</a>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅主题">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="article-page">
+  <div class="container">
+    <div class="state" id="articleLoading">正在加载…</div>
+
+    <div class="state" id="articleError" hidden>
+      <p class="state-title">这篇文章不存在</p>
+      <p class="state-sub">可能已被移除，或者链接有误。</p>
+      <a class="btn" href="/">回到文章列表</a>
+    </div>
+
+    <article class="article" id="article" hidden>
+      <a class="back-link" href="/">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        全部文章
+      </a>
+
+      <header class="article-head">
+        <div class="article-tags" id="articleTags"></div>
+        <h1 id="articleTitle"></h1>
+        <div class="article-meta">
+          <time id="articleDate"></time>
+          <span class="dot" aria-hidden="true"></span>
+          <span id="articleWords"></span>
+          <span class="dot" aria-hidden="true"></span>
+          <span id="articleRead"></span>
+        </div>
+        <div class="draft-note" id="draftNote" hidden>草稿预览 · 仅登录后可见</div>
+      </header>
+
+      <div class="prose" id="articleBody"></div>
+
+      <footer class="article-foot">
+        <a class="back-link" href="/">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          返回文章列表
+        </a>
+        <span class="mono" id="articleSlug"></span>
+      </footer>
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <span>© <span id="year">2026</span> 98715.xyz</span>
+    <span class="mono">blog.98715.xyz</span>
+  </div>
+</footer>
+
+<script src="/common.js"></script>
+<script src="/post.js"></script>
+</body>
+</html>

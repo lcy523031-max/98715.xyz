@@ -1,0 +1,14 @@
+{
+  "server": {
+    "host": "YOUR_SERVER_IP",
+    "port": 22,
+    "user": "root",
+    "password": "YOUR_SSH_PASSWORD"
+  },
+  "cloudflare": {
+    "domain": "98715.xyz",
+    "zone_id": "YOUR_ZONE_ID",
+    "account_id": "YOUR_ACCOUNT_ID",
+    "api_token": "YOUR_API_TOKEN"
+  }
+}

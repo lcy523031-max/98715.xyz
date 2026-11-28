@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文章 · 98715</title>
+<meta name="description" content="98715 的博客：文章、随笔与技术记录。">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/" aria-label="98715 博客首页">
+      <span class="brand-mark">9</span>
+      <span class="brand-name">98715<span class="brand-sub">blog</span></span>
+    </a>
+    <nav class="topnav" aria-label="主导航">
+      <a class="active" href="/" aria-current="page">文章</a>
+      <a class="hide-sm" href="https://98715.xyz" target="_blank" rel="noopener">门户</a>
+      <a href="/admin">写作</a>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅主题">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="masthead">
+    <div class="container masthead-inner">
+      <div>
+        <p class="eyebrow">98715 · Blog</p>
+        <h1>博客</h1>
+        <p class="masthead-sub">文章、随笔与技术记录。更新不频繁，但每篇都认真。</p>
+      </div>
+      <div class="masthead-meta" aria-live="polite">
+        <span class="meta-line"><span class="meta-k">文章</span><span class="meta-v" id="postCount">—</span></span>
+        <span class="meta-line"><span class="meta-k">最近更新</span><span class="meta-v" id="lastUpdated">—</span></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="container list-section" aria-label="文章列表">
+    <div class="post-list" id="postList" aria-busy="true"></div>
+
+    <div class="empty-state" id="emptyState" hidden>
+      <h2>还没有文章</h2>
+      <p>这里还很安静。第一篇文章正在写，稍后再来看看。</p>
+      <a class="btn" href="/admin">去后台写一篇</a>
+    </div>
+
+    <div class="state" id="errorState" hidden>
+      <p class="state-title">暂时加载不出来</p>
+      <p class="state-sub">网络或服务出了点问题，刷新试试。</p>
+      <button class="btn" id="retryBtn" type="button">重新加载</button>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <span>© <span id="year">2026</span> 98715.xyz</span>
+    <span class="mono">blog.98715.xyz</span>
+  </div>
+</footer>
+
+<script src="/common.js"></script>
+<script src="/home.js"></script>
+</body>
+</html>

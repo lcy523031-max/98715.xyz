@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>登录 · 98715 影像节提交平台</title>
+  <meta name="description" content="98715.xyz 影像节作品提交与团队文件共享平台登录入口。">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/theme.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body data-page="login">
+  <button class="icon-btn auth-theme" id="themeBtn" type="button" aria-label="切换主题">
+    <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  </button>
+
+  <main class="auth-wrap">
+    <div class="auth-card">
+      <a class="brand-mark" href="https://98715.xyz" aria-label="98715.xyz">9</a>
+      <h1>登录</h1>
+      <p class="sub">影像节提交平台 · 团队文件共享</p>
+      <div id="alertSlot" class="auth-alert-slot"></div>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="username">用户名</label>
+          <input class="input" type="text" id="username" name="username" autocomplete="username" maxlength="24" required>
+        </div>
+        <div class="field">
+          <label for="password">密码</label>
+          <input class="input" type="password" id="password" name="password" autocomplete="current-password" maxlength="72" required>
+        </div>
+        <button class="btn primary btn-block" type="submit" id="loginBtn">登录</button>
+      </form>
+      <p class="alt">还没有账号？<a href="/register">注册（需管理员审核）</a></p>
+      <p class="auth-foot">注册后需管理员同意才能使用平台功能</p>
+    </div>
+  </main>
+</body>
+</html>
