@@ -99,6 +99,117 @@ function memberRows(libraryId) {
     .all(libraryId);
 }
 
+const NOTE_SELECT = `
+  SELECT n.id, n.library_id, n.author_id, n.title, n.content, n.created_at, n.updated_at,
+         u.username AS author
+    FROM library_notes n
+    LEFT JOIN users u ON u.id = n.author_id
+`;
+
+function noteRows(libraryId) {
+  return db
+    .prepare(`${NOTE_SELECT} WHERE n.library_id = ? ORDER BY n.updated_at DESC, n.id DESC`)
+    .all(libraryId);
+}
+
+function noteById(noteId, libraryId) {
+  return db
+    .prepare(`${NOTE_SELECT} WHERE n.id = ? AND n.library_id = ?`)
+    .get(noteId, libraryId);
+}
+
+const LINK_SELECT = `
+  SELECT l.id, l.library_id, l.uploader_id, l.title, l.url, l.note, l.created_at,
+         u.username AS uploader
+    FROM library_links l
+    LEFT JOIN users u ON u.id = l.uploader_id
+`;
+
+function linkRows(libraryId) {
+  return db
+    .prepare(`${LINK_SELECT} WHERE l.library_id = ? ORDER BY l.created_at DESC, l.id DESC`)
+    .all(libraryId);
+}
+
+function linkById(linkId, libraryId) {
+  return db
+    .prepare(`${LINK_SELECT} WHERE l.id = ? AND l.library_id = ?`)
+    .get(linkId, libraryId);
+}
+
+function isLibraryOwner(req) {
+  return Boolean(
+    (req.membership && req.membership.role === 'owner') ||
+      req.library.owner_id === req.user.id
+  );
+}
+
+/** 内容（笔记 / 网盘链接）作者本人、库所有者或平台管理员可管理。 */
+function canManageContent(req, actorId) {
+  return actorId === req.user.id || isLibraryOwner(req) || req.user.role === 'admin';
+}
+
+/**
+ * 老数据可能没有邀请码：读取详情时补生成一个（幂等）。
+ * 邀请码有 UNIQUE 约束，极小概率碰撞时重试。
+ */
+function ensureInviteCode(library) {
+  if (library.invite_code) return library;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const inviteCode = generateUniqueInviteCode(db);
+    try {
+      db.prepare('UPDATE libraries SET invite_code = ? WHERE id = ?').run(
+        inviteCode,
+        library.id
+      );
+      library.invite_code = inviteCode;
+      return library;
+    } catch (err) {
+      if (
+        !String((err && err.code) || '').startsWith('SQLITE_CONSTRAINT') ||
+        attempt === 2
+      ) {
+        throw err;
+      }
+    }
+  }
+  return library;
+}
+
+/** 校验笔记标题/内容；内容可为空，超长或类型错误返回 400。 */
+function validateNoteFields(body) {
+  const title = validateText(body.title, { max: 120, required: true });
+  if (!title) throw new HttpError(400, '笔记标题需为 1–120 个字符');
+
+  const content = validateText(body.content, { max: 20000 });
+  if (content === null) throw new HttpError(400, '笔记内容最多 20000 个字符');
+  return { title, content };
+}
+
+/** 校验网盘链接：标题、http(s) 链接、备注。 */
+function validateLinkFields(body) {
+  const title = validateText(body.title, { max: 120, required: true });
+  if (!title) throw new HttpError(400, '链接标题需为 1–120 个字符');
+
+  const url = validateText(body.url, { max: 2048, required: true });
+  if (!url) throw new HttpError(400, '请输入链接地址（http:// 或 https:// 开头，≤2048 字符）');
+  if (!/^https?:\/\//i.test(url)) {
+    throw new HttpError(400, '链接必须以 http:// 或 https:// 开头');
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('unsupported protocol');
+    }
+  } catch (err) {
+    throw new HttpError(400, '链接格式不正确');
+  }
+
+  const note = validateText(body.note, { max: 500 });
+  if (note === null) throw new HttpError(400, '链接备注最多 500 个字符');
+  return { title, url, note };
+}
+
 /** 解析 :id 并验证当前用户是库成员，结果挂到 req 上。 */
 function loadLibrary(req, res, next) {
   const id = parseId(req.params.id);
@@ -265,13 +376,125 @@ router.post('/join', (req, res) => {
   });
 });
 
-/** GET /api/libraries/:id → 详情（成员 + 文件）。非成员 403；邀请码仅 owner/admin 可见。 */
+/** GET /api/libraries/:id → 详情（成员 + 文件 + 笔记 + 网盘链接）。非成员 403；邀请码仅 owner/admin 可见。 */
 router.get('/:id', loadLibrary, (req, res) => {
+  const library = ensureInviteCode(req.library);
   res.json({
-    library: libraryView(req.library, req.membership, req.user),
+    library: libraryView(library, req.membership, req.user),
     members: memberRows(req.libraryId),
     files: fileRows(req.libraryId),
+    notes: noteRows(req.libraryId),
+    links: linkRows(req.libraryId),
   });
+});
+
+/* ------------------------------ 笔记 ------------------------------ */
+
+/** GET /api/libraries/:id/notes → 库内全部笔记（成员可见）。 */
+router.get('/:id/notes', loadLibrary, (req, res) => {
+  res.json({ notes: noteRows(req.libraryId) });
+});
+
+/** POST /api/libraries/:id/notes {title, content} → 成员可写笔记。 */
+router.post('/:id/notes', loadLibrary, (req, res) => {
+  const body = req.body || {};
+  const { title, content } = validateNoteFields(body);
+  const now = new Date().toISOString();
+  const info = db
+    .prepare(
+      `INSERT INTO library_notes (library_id, author_id, title, content, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(req.libraryId, req.user.id, title, content, now, now);
+  res.status(201).json({ ok: true, note: noteById(info.lastInsertRowid, req.libraryId) });
+});
+
+/** PUT /api/libraries/:id/notes/:noteId → 作者本人、库所有者或管理员可改。 */
+router.put('/:id/notes/:noteId', loadLibrary, (req, res) => {
+  const noteId = parseId(req.params.noteId);
+  if (!noteId) throw new HttpError(400, '笔记 ID 无效');
+
+  const existing = db
+    .prepare('SELECT id, author_id, title, content FROM library_notes WHERE id = ? AND library_id = ?')
+    .get(noteId, req.libraryId);
+  if (!existing) throw new HttpError(404, '笔记不存在');
+  if (!canManageContent(req, existing.author_id)) {
+    throw new HttpError(403, '只有笔记作者、库所有者或管理员可以编辑该笔记');
+  }
+
+  const body = req.body || {};
+  let title = existing.title;
+  if (body.title !== undefined) {
+    title = validateText(body.title, { max: 120, required: true });
+    if (!title) throw new HttpError(400, '笔记标题需为 1–120 个字符');
+  }
+  let content = existing.content;
+  if (body.content !== undefined) {
+    content = validateText(body.content, { max: 20000 });
+    if (content === null) throw new HttpError(400, '笔记内容最多 20000 个字符');
+  }
+
+  db.prepare('UPDATE library_notes SET title = ?, content = ?, updated_at = ? WHERE id = ?').run(
+    title,
+    content,
+    new Date().toISOString(),
+    noteId
+  );
+  res.json({ ok: true, note: noteById(noteId, req.libraryId) });
+});
+
+/** DELETE /api/libraries/:id/notes/:noteId → 作者本人、库所有者或管理员可删。 */
+router.delete('/:id/notes/:noteId', loadLibrary, (req, res) => {
+  const noteId = parseId(req.params.noteId);
+  if (!noteId) throw new HttpError(400, '笔记 ID 无效');
+
+  const existing = db
+    .prepare('SELECT id, author_id FROM library_notes WHERE id = ? AND library_id = ?')
+    .get(noteId, req.libraryId);
+  if (!existing) throw new HttpError(404, '笔记不存在');
+  if (!canManageContent(req, existing.author_id)) {
+    throw new HttpError(403, '只有笔记作者、库所有者或管理员可以删除该笔记');
+  }
+
+  db.prepare('DELETE FROM library_notes WHERE id = ?').run(noteId);
+  res.json({ ok: true });
+});
+
+/* ---------------------------- 网盘链接 ---------------------------- */
+
+/** GET /api/libraries/:id/links → 库内全部网盘链接（成员可见）。 */
+router.get('/:id/links', loadLibrary, (req, res) => {
+  res.json({ links: linkRows(req.libraryId) });
+});
+
+/** POST /api/libraries/:id/links {title, url, note} → 成员可分享 http(s) 链接。 */
+router.post('/:id/links', loadLibrary, (req, res) => {
+  const body = req.body || {};
+  const { title, url, note } = validateLinkFields(body);
+  const info = db
+    .prepare(
+      `INSERT INTO library_links (library_id, uploader_id, title, url, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(req.libraryId, req.user.id, title, url, note, new Date().toISOString());
+  res.status(201).json({ ok: true, link: linkById(info.lastInsertRowid, req.libraryId) });
+});
+
+/** DELETE /api/libraries/:id/links/:linkId → 发布者、库所有者或管理员可删。 */
+router.delete('/:id/links/:linkId', loadLibrary, (req, res) => {
+  const linkId = parseId(req.params.linkId);
+  if (!linkId) throw new HttpError(400, '链接 ID 无效');
+
+  const existing = db
+    .prepare('SELECT id, uploader_id FROM library_links WHERE id = ? AND library_id = ?')
+    .get(linkId, req.libraryId);
+  if (!existing) throw new HttpError(404, '链接不存在');
+  if (!canManageContent(req, existing.uploader_id)) {
+    throw new HttpError(403, '只有链接发布者、库所有者或管理员可以删除该链接');
+  }
+
+  db.prepare('DELETE FROM library_links WHERE id = ?').run(linkId);
+  res.json({ ok: true });
 });
 
 /**

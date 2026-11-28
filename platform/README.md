@@ -1,6 +1,6 @@
 # 98715 影像节提交平台（panel.98715.xyz）
 
-个人门户 98715.xyz 的「影像节提交平台」：注册审核、登录、团队共享库、文件上传下载、作品提交与管理员后台。
+个人门户 98715.xyz 的「影像节提交平台」：注册审核、登录、团队共享库（文件 / 笔记 / 网盘链接）、作品提交与统一管理后台。
 纯 Node.js（Express 4 + better-sqlite3）+ 多页静态前端（原生 fetch），无前端框架。
 
 ## 环境要求
@@ -56,13 +56,15 @@ npm run seed-admin
 ## 使用流程
 
 1. `/register` 注册 → 账号状态 `pending`，页面提示「注册成功，等待管理员审核」
-2. 管理员登录 `/admin`，在「待审核」里点「通过」（或「拒绝」）
+2. 管理员登录 `/admin`，在「用户审核」Tab 里点「通过」（或「拒绝」）
 3. 用户登录后进入 `/` 仪表盘：新建共享库、凭邀请码加入他人的库、查看我的提交
-4. 库所有者进入 `/library/:id`：查看 / 复制 / 重新生成邀请码、添加成员、上传文件
+   - 创建成功后自动跳转到该库详情页 `/library/:id`，邀请码卡片就在页面顶部
+4. 库所有者进入 `/library/:id`：查看 / 复制 / 重新生成邀请码、添加成员、上传文件、写笔记、分享网盘链接
 5. 团队成员在仪表盘「加入共享库」输入 8 位邀请码即可加入（owner 无需逐个手动添加）
-6. 管理员也可在 `/admin` →「共享库」里邀请任意已审核用户加入任意库（无需是库成员）
+6. 管理员在 `/admin` 的「所有库」Tab 里邀请任意已审核用户加入任意库（无需是库成员）
 7. 多位成员在同一库内共享文件：成员都可上传/下载，删除需为上传者或库所有者
-8. `/submit` 提交作品（标题 / 描述 / 分类 + 可选附件）
+8. 库内「笔记」：成员都可写文字笔记；「网盘链接」：成员都可分享 http(s) 网盘地址
+9. `/submit` 提交作品（标题 / 描述 / 分类 + 可选附件）
 
 待审核（pending）与被拒绝（rejected）的账号登录后只能看到等待提示，无法访问其他任何数据（前端提示 + 后端 403 双重限制）。
 
@@ -75,7 +77,7 @@ npm run seed-admin
   - 邀请码无效 / 已失效 → 404
   - 已经是该库成员 → 409
   - 账号 pending / rejected → 403（复用 `requireActive`）
-- **owner / 管理员代邀**：owner 在库详情页「添加成员」，管理员在 `/admin` →「共享库」选择库 + 用户名
+- **owner / 管理员代邀**：owner 在库详情页「添加成员」，管理员在 `/admin` →「所有库」Tab 选择库 + 用户名
 - **可见性**：`GET /api/libraries/:id` 只对 **库所有者 / 管理员** 返回 `invite_code`，普通成员不返回；
   `GET /api/admin/libraries` 也会返回（管理员可跨库使用）
 - **重新生成**：owner 或管理员可调用 `POST /api/libraries/:id/invite-code`，旧邀请码立即失效，
@@ -84,10 +86,35 @@ npm run seed-admin
   唯一性由 `libraries.invite_code` 的 `UNIQUE` 约束与生成时查重双重保证
 - **生成器**：`lib/invite.js` 使用 `crypto.randomBytes`；字母表恰好 32 个字符，`byte % 32`
   无取模偏差
+- **老数据兜底**：`GET /api/libraries/:id` 发现库没有邀请码时自动补生成并写回（幂等），
+  owner 打开详情页一定能看到邀请码
+- **建库即见码**：仪表盘创建库成功后前端自动跳转 `/library/:id`，邀请码卡片在页面顶部，
+  可一键复制或重新生成（`POST /api/libraries/:id/invite-code`）
+
+## 库笔记与网盘链接
+
+库详情页在「成员」与「文件」之间新增两块内容，数据落在 `library_notes` / `library_links` 两张表：
+
+- **笔记（library_notes）**
+  - 任何库成员都可创建笔记；标题 ≤120 字符（必填），内容 ≤20000 字符（可为空、保留换行）
+  - 作者本人、库所有者或平台管理员可编辑 / 删除；其他成员只能查看
+  - `PUT` 支持部分字段更新（只传 `content` 时保留原标题）
+  - 列表按 `updated_at` 倒序
+- **网盘链接（library_links）**
+  - 任何库成员都可发布；标题 ≤120 字符，URL 必须以 `http://` 或 `https://` 开头且 ≤2048 字符，
+    备注 ≤500 字符
+  - 发布者、库所有者或平台管理员可删除；其他成员只能查看 / 打开
+  - 列表按 `created_at` 倒序
+- 前端全部使用 `textContent` 写入，链接 URL 由服务端校验协议（仅 http/https），
+  以 `target="_blank" rel="noopener noreferrer"` 打开
+- 笔记与链接接口复用库路由的 `loadLibrary` 中间件：**必须是库成员**（非成员 403，含非成员管理员）
 
 ## 上传 / 下载说明
 
 - 单文件上限 **512MB**，单次只接受一个文件，字段名必须为 `file`
+- **客户端提前校验**：库上传与作品附件选择文件后，前端立即用 `file.size` 判断，
+  超过 `512 * 1024 * 1024` 字节直接 toast「文件超过 512MB 限制，无法上传」并清空选择，
+  **不发起任何请求**；服务端 multer 的 `fileSize` 限制继续作为兜底（返回 413）
 - 允许类型：pdf / doc / docx / xls / xlsx / ppt / pptx / txt / md / csv / zip / rar / 7z / tar / gz /
   jpg / jpeg / png / gif / webp / mp4 / mov / mkv / webm / avi / mp3 / wav / m4a / flac
 - 其他类型返回 400「不支持的文件类型」
@@ -141,11 +168,11 @@ platform/
 ├── routes/
 │   ├── auth.js            # 注册 / 登录 / 退出 / me
 │   ├── admin.js           # 用户审核、全部提交、全部共享库、跨库邀请成员
-│   ├── libraries.js       # 库、邀请码、成员、文件上传下载删除
+│   ├── libraries.js       # 库、邀请码、成员、笔记、网盘链接、文件上传下载删除
 │   └── submissions.js     # 我的提交、提交作品、删除提交
 ├── scripts/
 │   ├── seed-admin.js      # 创建/更新管理员
-│   └── smoke-test.js      # 本地接口冒烟测试（邀请码 / 权限 / 上传下载）
+│   └── smoke-test.js      # 本地接口冒烟测试（邀请码 / 权限 / 上传下载 / 笔记 / 网盘链接）
 ├── public/                # express.static 托管的多页前端
 │   ├── app.css            # = shared/design.css + 平台扩展 + 聚能环视觉增强
 │   ├── app.js             # 原生 JS：API 封装、XHR 上传进度、流式下载进度、页面逻辑
@@ -175,8 +202,15 @@ platform/
 | GET | `/api/libraries` | 我的库（owner/member），含成员数、文件数 |
 | POST | `/api/libraries` | `{name,description}` → 创建并把自己设为 owner，自动生成邀请码 |
 | POST | `/api/libraries/join` | `{code}` → 已审核用户凭邀请码加入（role=member）；无效 404 / 已加入 409 |
-| GET | `/api/libraries/:id` | 成员可见：库信息 + 成员 + 文件；非成员 403；`invite_code` 仅 owner/admin 返回 |
+| GET | `/api/libraries/:id` | 成员可见：库信息 + 成员 + 文件 + `notes` + `links`；非成员 403；`invite_code` 仅 owner/admin 返回（缺失时自动补生成） |
 | POST | `/api/libraries/:id/invite-code` | 仅 owner 或管理员；重新生成邀请码（旧码失效） |
+| GET | `/api/libraries/:id/notes` | 成员；`{notes:[...]}` 按更新时间倒序 |
+| POST | `/api/libraries/:id/notes` | 成员；`{title, content}`，标题 ≤120、内容 ≤20000 |
+| PUT | `/api/libraries/:id/notes/:noteId` | 作者本人 / owner / 管理员；`{title?, content?}` 部分更新 |
+| DELETE | `/api/libraries/:id/notes/:noteId` | 作者本人 / owner / 管理员 |
+| GET | `/api/libraries/:id/links` | 成员；`{links:[...]}` 按创建时间倒序 |
+| POST | `/api/libraries/:id/links` | 成员；`{title, url, note}`，URL 限 http(s) 且 ≤2048 |
+| DELETE | `/api/libraries/:id/links/:linkId` | 发布者 / owner / 管理员 |
 | POST | `/api/libraries/:id/members` | 仅 owner；`{username}`，对方须存在且已审核 |
 | DELETE | `/api/libraries/:id/members/:userId` | 仅 owner；不能移除 owner |
 | DELETE | `/api/libraries/:id` | 仅 owner；连带删除文件记录与磁盘文件 |
@@ -194,9 +228,9 @@ platform/
 | `/login` | 登录 |
 | `/register` | 注册（成功后显示「注册成功，等待管理员审核」） |
 | `/` | 仪表盘：新建库、凭邀请码加入库、我的提交、欢迎语；未审核只显示等待提示 |
-| `/library/:id` | 库详情：邀请码（owner/admin）、成员管理、文件上传/下载/删除（带进度） |
-| `/submit` | 提交作品表单（附件上传带进度）+ 我的提交 |
-| `/admin` | 管理员：用户审核 + 共享库管理（邀请成员）+ 全部提交 |
+| `/library/:id` | 库详情：邀请码（owner/admin，可复制/重新生成）、成员管理、笔记、网盘链接、文件上传/下载/删除（带进度） |
+| `/submit` | 提交作品表单（附件上传带进度，>512MB 客户端拦截）+ 我的提交 |
+| `/admin` | 统一管理后台：顶部 Tab 切换「用户审核」「全部提交」「所有库」（所有库内可跨库邀请成员） |
 
 未登录访问受保护页面会跳转 `/login`（前端 `GET /api/auth/me` 401 判断）。
 
@@ -246,6 +280,43 @@ CREATE TABLE libraries (
 迁移与 `sessions.ua_hash` 的既有迁移风格一致，重复启动不会重复执行；新库创建时由
 `lib/invite.js` 生成邀请码（冲突自动重试）。
 
+## 表结构变更（v1.2）
+
+本次新增「库笔记」与「库网盘链接」两张表（`db.js` 中 `CREATE TABLE IF NOT EXISTS`，老库启动自动建表，
+无需手工迁移）：
+
+```sql
+CREATE TABLE IF NOT EXISTS library_notes (
+  id         INTEGER PRIMARY KEY,
+  library_id INTEGER NOT NULL,
+  author_id  INTEGER NOT NULL,
+  title      TEXT NOT NULL,                 -- ≤120 字符（应用层校验）
+  content    TEXT NOT NULL DEFAULT '',      -- ≤20000 字符，保留换行
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE,
+  FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS library_links (
+  id          INTEGER PRIMARY KEY,
+  library_id  INTEGER NOT NULL,
+  uploader_id INTEGER NOT NULL,
+  title       TEXT NOT NULL,                -- ≤120 字符
+  url         TEXT NOT NULL,                -- http:// 或 https:// 开头，≤2048 字符
+  note        TEXT NOT NULL DEFAULT '',     -- ≤500 字符
+  created_at  TEXT NOT NULL,
+  FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE,
+  FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_notes_library ON library_notes (library_id);
+CREATE INDEX IF NOT EXISTS idx_links_library ON library_links (library_id);
+```
+
+删除库时两张表随 `ON DELETE CASCADE` 级联清理；笔记/链接的读写权限在路由层按
+「库成员 → 作者/所有者/管理员」逐接口校验。
+
 ## UI 改版（聚能环风格）
 
 按项目根 `DESIGN.md` 的方向改造 `platform/public/app.css` 与页面结构，保留原有亮/暗主题与全部功能：
@@ -276,8 +347,9 @@ npm run smoke                 # 默认连 http://127.0.0.1:3002
 `npm run smoke` 同样读取 `PLATFORM_ADMIN_USER` / `PLATFORM_ADMIN_PASS`（脚本默认
 `admin` / `AdminPass123`；若 seed 时用了其它密码，请设置相同的环境变量），可用 `SMOKE_BASE`
 覆盖接口地址。`scripts/smoke-test.js` 会走一遍注册 → 管理员审核 → 创建库 → 邀请码加入 / 重复加入 / 失效码 →
-重新生成 → 管理员库列表与跨库邀请 → 上传 / 下载 / 删除 → 权限隔离（pending 403、member 看不到邀请码）
-等 59 项断言；脚本会自动清理测试库，重复运行前重启服务即可重置内存限流。
+重新生成 → 管理员库列表与跨库邀请 → 上传 / 下载 / 删除 → 权限隔离（pending 403、member 看不到邀请码）→
+笔记增删改查与长度边界 → 网盘链接校验与删除权限 等 **87 项断言**；脚本会自动清理测试库，
+重复运行前重启服务即可重置内存限流。
 
 
 ## 依赖安装备注

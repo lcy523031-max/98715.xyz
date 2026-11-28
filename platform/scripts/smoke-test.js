@@ -296,6 +296,142 @@ async function main() {
   });
   check(ownerDelete.status === 200, 'owner 删除文件', ownerDelete.status);
 
+  /* ---------- 库笔记（文本 / 笔记） ---------- */
+  const noteListEmpty = await bob.request(`/api/libraries/${libraryId}/notes`);
+  check(noteListEmpty.status === 200, '成员可读笔记列表', noteListEmpty.status);
+  check(
+    Array.isArray(noteListEmpty.data.notes) && noteListEmpty.data.notes.length === 0,
+    '新库笔记为空'
+  );
+
+  const noteCreate = await bob.request(`/api/libraries/${libraryId}/notes`, {
+    method: 'POST',
+    json: { title: '拍摄计划', content: '第一场：日出\n第二场：夜戏' },
+  });
+  check(noteCreate.status === 201, '成员创建笔记', noteCreate.status);
+  const note = (noteCreate.data && noteCreate.data.note) || {};
+  const noteId = note.id;
+  check(typeof noteId === 'number', '返回笔记 ID');
+  check(note.author === users.bob, '笔记带作者用户名', note.author);
+  check(String(note.content || '').includes('\n'), '笔记内容保留换行');
+
+  const badNoteTitle = await bob.request(`/api/libraries/${libraryId}/notes`, {
+    method: 'POST',
+    json: { title: 'x'.repeat(121), content: '' },
+  });
+  check(badNoteTitle.status === 400, '笔记标题 >120 字 400', badNoteTitle.status);
+
+  const badNoteContent = await bob.request(`/api/libraries/${libraryId}/notes`, {
+    method: 'POST',
+    json: { title: 'ok', content: 'x'.repeat(20001) },
+  });
+  check(badNoteContent.status === 400, '笔记内容 >20000 字 400', badNoteContent.status);
+
+  const emptyNoteTitle = await bob.request(`/api/libraries/${libraryId}/notes`, {
+    method: 'POST',
+    json: { title: '   ', content: 'x' },
+  });
+  check(emptyNoteTitle.status === 400, '笔记标题为空 400', emptyNoteTitle.status);
+
+  const daveEditBobNote = await dave.request(`/api/libraries/${libraryId}/notes/${noteId}`, {
+    method: 'PUT',
+    json: { title: '被篡改', content: 'x' },
+  });
+  check(daveEditBobNote.status === 403, '非作者成员改他人笔记 403', daveEditBobNote.status);
+
+  const bobEditOwnNote = await bob.request(`/api/libraries/${libraryId}/notes/${noteId}`, {
+    method: 'PUT',
+    json: { title: '拍摄计划 v2', content: '改过的内容' },
+  });
+  check(bobEditOwnNote.status === 200, '作者改自己的笔记', bobEditOwnNote.status);
+  check(
+    bobEditOwnNote.data && bobEditOwnNote.data.note.title === '拍摄计划 v2',
+    '笔记标题已更新',
+    bobEditOwnNote.data && bobEditOwnNote.data.note
+  );
+
+  const ownerEditNote = await alice.request(`/api/libraries/${libraryId}/notes/${noteId}`, {
+    method: 'PUT',
+    json: { content: 'owner 补充的说明' },
+  });
+  check(ownerEditNote.status === 200, 'owner 可改成员笔记', ownerEditNote.status);
+  check(
+    ownerEditNote.data && ownerEditNote.data.note.title === '拍摄计划 v2',
+    '未传 title 时保留原标题',
+    ownerEditNote.data && ownerEditNote.data.note
+  );
+
+  const detailWithNotes = await alice.request(`/api/libraries/${libraryId}`);
+  check(
+    Array.isArray(detailWithNotes.data.notes) && detailWithNotes.data.notes.length === 1,
+    '库详情返回 notes 数组'
+  );
+  check(Array.isArray(detailWithNotes.data.links), '库详情返回 links 数组');
+
+  const outsiderNotes = await admin.request(`/api/libraries/${libraryId}/notes`);
+  check(outsiderNotes.status === 403, '非成员（管理员）读笔记 403：笔记接口需库成员', outsiderNotes.status);
+
+  /* ---------- 网盘链接 ---------- */
+  const linkCreate = await bob.request(`/api/libraries/${libraryId}/links`, {
+    method: 'POST',
+    json: { title: '素材网盘', url: 'https://pan.example.com/s/abc', note: '提取码 1234' },
+  });
+  check(linkCreate.status === 201, '成员添加网盘链接', linkCreate.status);
+  const createdLink = (linkCreate.data && linkCreate.data.link) || {};
+  const linkId = createdLink.id;
+  check(typeof linkId === 'number', '返回链接 ID');
+
+  const badLinkProtocol = await bob.request(`/api/libraries/${libraryId}/links`, {
+    method: 'POST',
+    json: { title: 'ftp', url: 'ftp://pan.example.com/x', note: '' },
+  });
+  check(badLinkProtocol.status === 400, '非 http(s) 链接 400', badLinkProtocol.status);
+
+  const longLinkTitle = await bob.request(`/api/libraries/${libraryId}/links`, {
+    method: 'POST',
+    json: { title: 'x'.repeat(121), url: 'https://a.example.com/', note: '' },
+  });
+  check(longLinkTitle.status === 400, '链接标题 >120 字 400', longLinkTitle.status);
+
+  const longLinkNote = await bob.request(`/api/libraries/${libraryId}/links`, {
+    method: 'POST',
+    json: { title: 'ok', url: 'https://a.example.com/', note: 'x'.repeat(501) },
+  });
+  check(longLinkNote.status === 400, '链接备注 >500 字 400', longLinkNote.status);
+
+  const longLinkUrl = await bob.request(`/api/libraries/${libraryId}/links`, {
+    method: 'POST',
+    json: { title: 'ok', url: 'https://a.example.com/' + 'x'.repeat(2048), note: '' },
+  });
+  check(longLinkUrl.status === 400, '链接 URL >2048 字 400', longLinkUrl.status);
+
+  const linkList = await alice.request(`/api/libraries/${libraryId}/links`);
+  check(
+    linkList.status === 200 && linkList.data.links.length === 1,
+    '成员可读链接列表',
+    linkList.status
+  );
+
+  const carolDeleteLink = await carol.request(`/api/libraries/${libraryId}/links/${linkId}`, {
+    method: 'DELETE',
+  });
+  check(carolDeleteLink.status === 403, '非发布者成员删链接 403', carolDeleteLink.status);
+
+  const ownerDeleteLink = await alice.request(`/api/libraries/${libraryId}/links/${linkId}`, {
+    method: 'DELETE',
+  });
+  check(ownerDeleteLink.status === 200, 'owner 删除网盘链接', ownerDeleteLink.status);
+
+  const daveDeleteNote = await dave.request(`/api/libraries/${libraryId}/notes/${noteId}`, {
+    method: 'DELETE',
+  });
+  check(daveDeleteNote.status === 403, '非作者成员删笔记 403', daveDeleteNote.status);
+
+  const ownerDeleteNote = await alice.request(`/api/libraries/${libraryId}/notes/${noteId}`, {
+    method: 'DELETE',
+  });
+  check(ownerDeleteNote.status === 200, 'owner 删除笔记', ownerDeleteNote.status);
+
   /* ---------- 清理 ---------- */
   const deleteLibrary = await alice.request(`/api/libraries/${libraryId}`, { method: 'DELETE' });
   check(deleteLibrary.status === 200, 'owner 删除库', deleteLibrary.status);

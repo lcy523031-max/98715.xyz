@@ -94,6 +94,30 @@ db.exec(`
     FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE SET NULL
   );
 
+  CREATE TABLE IF NOT EXISTS library_notes (
+    id         INTEGER PRIMARY KEY,
+    library_id INTEGER NOT NULL,
+    author_id  INTEGER NOT NULL,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE,
+    FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS library_links (
+    id          INTEGER PRIMARY KEY,
+    library_id  INTEGER NOT NULL,
+    uploader_id INTEGER NOT NULL,
+    title       TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE,
+    FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE INDEX IF NOT EXISTS idx_sessions_token   ON sessions (token_hash);
   CREATE INDEX IF NOT EXISTS idx_sessions_user    ON sessions (user_id);
   CREATE INDEX IF NOT EXISTS idx_members_library  ON library_members (library_id);
@@ -102,6 +126,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_files_uploader   ON files (uploader_id);
   CREATE INDEX IF NOT EXISTS idx_submissions_user ON submissions (user_id);
   CREATE INDEX IF NOT EXISTS idx_users_status     ON users (status);
+  CREATE INDEX IF NOT EXISTS idx_notes_library    ON library_notes (library_id);
+  CREATE INDEX IF NOT EXISTS idx_links_library    ON library_links (library_id);
 `);
 
 // 迁移：为已存在的 sessions 表补 ua_hash 列

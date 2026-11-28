@@ -9,6 +9,9 @@
 
   var CATEGORIES = ['剧情短片', '纪录短片', '实验影像', '动画', '摄影作品', '剧本', '其他'];
   var MAX_FILE_LABEL = '512MB';
+  var MAX_FILE_BYTES = 512 * 1024 * 1024;
+  var FILE_TOO_LARGE_MESSAGE = '文件超过 512MB 限制，无法上传';
+  var FLASH_KEY = 'platform:flash';
 
   /* ============================== 基础工具 ============================== */
 
@@ -169,6 +172,38 @@
       index += 1;
     } while (value >= 1024 && index < units.length - 1);
     return value.toFixed(value >= 10 ? 0 : 1) + ' ' + units[index];
+  }
+
+  /**
+   * 上传前客户端校验：file.size 超过 512MB 时直接提示并返回 false，
+   * 调用方据此中止，不发起任何上传请求（服务端 multer 上限仍然兜底）。
+   */
+  function guardFileSize(file) {
+    if (!file) return true;
+    if (Number(file.size) > MAX_FILE_BYTES) {
+      toast(FILE_TOO_LARGE_MESSAGE, true);
+      return false;
+    }
+    return true;
+  }
+
+  /* 跨页面一次性提示（建库后跳转到详情页时用于告知邀请码）。 */
+  function setFlash(message) {
+    try {
+      window.sessionStorage.setItem(FLASH_KEY, String(message));
+    } catch (err) {
+      /* 隐私模式等场景下 sessionStorage 不可用，忽略 */
+    }
+  }
+
+  function takeFlash() {
+    try {
+      var message = window.sessionStorage.getItem(FLASH_KEY);
+      if (message) window.sessionStorage.removeItem(FLASH_KEY);
+      return message;
+    } catch (err) {
+      return null;
+    }
   }
 
   function formatDate(iso) {
@@ -965,7 +1000,19 @@
         });
         nameInput.value = '';
         descInput.value = '';
-        var createdCode = created && created.library && created.library.invite_code;
+        var createdLibrary = (created && created.library) || {};
+        var createdId = Number(createdLibrary.id);
+        var createdCode = createdLibrary.invite_code;
+        if (createdId) {
+          // 创建成功后自动跳到详情页，让 owner 立刻看到可复制的邀请码。
+          setFlash(
+            createdCode
+              ? '库已创建，邀请码 ' + createdCode + '（已自动打开库详情页）'
+              : '库已创建（已自动打开库详情页）'
+          );
+          window.location.assign('/library/' + createdId);
+          return;
+        }
         toast(createdCode ? '库已创建，邀请码 ' + createdCode : '库已创建');
         await loadLibraries();
       } catch (err) {
@@ -1015,6 +1062,9 @@
     var user = await boot('dashboard');
     if (!user) return;
 
+    var flashMessage = takeFlash();
+    if (flashMessage) toast(flashMessage);
+
     var body = $('#pageBody');
     clear(body);
     body.appendChild(el('div', { class: 'loading', text: '加载中…' }));
@@ -1022,7 +1072,13 @@
     async function load() {
       try {
         var data = await api('/api/libraries/' + libraryId);
-        render(data.library, data.members || [], data.files || []);
+        render(
+          data.library,
+          data.members || [],
+          data.files || [],
+          data.notes || [],
+          data.links || []
+        );
       } catch (err) {
         if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
           renderNotice(
@@ -1037,7 +1093,7 @@
       }
     }
 
-    function render(library, members, files) {
+    function render(library, members, files, notes, links) {
       var isOwner = library.my_role === 'owner';
       var inviteCode = library.invite_code || '';
       clear(body);
@@ -1088,9 +1144,9 @@
         ])
       );
 
-      /* -------- 邀请码（仅 owner / admin 可见，后端已按角色过滤） -------- */
-      if (inviteCode) {
-        var codeText = el('span', { class: 'invite-code', text: inviteCode });
+      /* -------- 邀请码（owner / admin 一定能看到；老数据后端会补生成） -------- */
+      if (isOwner || user.role === 'admin') {
+        var codeText = el('span', { class: 'invite-code', text: inviteCode || '—' });
         var copyCodeButton = el('button', { class: 'btn sm', type: 'button', text: '复制邀请码' });
         var regenCodeButton = el('button', {
           class: 'btn sm',
@@ -1099,6 +1155,10 @@
         });
 
         copyCodeButton.addEventListener('click', function () {
+          if (!inviteCode) {
+            toast('暂无邀请码，请点击「重新生成」', true);
+            return;
+          }
           copyText(inviteCode).then(function (ok) {
             toast(ok ? '邀请码已复制' : '复制失败，请手动选择复制', !ok);
           });
@@ -1109,8 +1169,8 @@
           api('/api/libraries/' + libraryId + '/invite-code', { method: 'POST' })
             .then(function (data) {
               inviteCode = (data && data.invite_code) || '';
-              codeText.textContent = inviteCode;
-              toast('已生成新的邀请码');
+              codeText.textContent = inviteCode || '—';
+              toast('已生成新的邀请码' + (inviteCode ? '：' + inviteCode : ''));
               setBusy(regenCodeButton, false);
             })
             .catch(function (err) {
@@ -1234,6 +1294,349 @@
         ])
       );
 
+      /* -------- 笔记（成员可写；作者 / owner / admin 可改删） -------- */
+      var notesMeta = el('span', { class: 'meta', text: notes.length + ' 篇笔记' });
+      var notesList = el('div', { class: 'note-list' });
+
+      function noteTime(note) {
+        return note.updated_at && note.updated_at !== note.created_at
+          ? '更新于 ' + formatDate(note.updated_at)
+          : '创建于 ' + formatDate(note.created_at);
+      }
+
+      function canManageNote(note) {
+        return note.author_id === user.id || isOwner || user.role === 'admin';
+      }
+
+      function noteCard(note) {
+        var card = el('article', { class: 'card note-card' });
+        var titleNode = el('h3', { class: 'note-title', text: note.title });
+        var contentNode = el('div', {
+          class: 'note-content',
+          text: note.content ? note.content : '（空笔记）',
+        });
+        var metaNode = el('div', { class: 'note-meta' }, [
+          el('span', { class: 'note-author', text: note.author || '未知作者' }),
+          el('span', { text: noteTime(note) }),
+        ]);
+
+        function removeNote() {
+          if (!window.confirm('确定删除笔记「' + note.title + '」？')) return;
+          api('/api/libraries/' + libraryId + '/notes/' + note.id, { method: 'DELETE' })
+            .then(function () {
+              notes = notes.filter(function (item) {
+                return item.id !== note.id;
+              });
+              notesMeta.textContent = notes.length + ' 篇笔记';
+              renderNotes();
+              toast('笔记已删除');
+            })
+            .catch(function (err) {
+              toast(err.message, true);
+            });
+        }
+
+        function showView() {
+          clear(card);
+          var head = el('div', { class: 'note-head' }, [titleNode]);
+          if (canManageNote(note)) {
+            head.appendChild(
+              el('div', { class: 'note-actions' }, [
+                el('button', {
+                  class: 'btn sm',
+                  type: 'button',
+                  text: '编辑',
+                  on: { click: showEdit },
+                }),
+                el('button', {
+                  class: 'btn sm danger',
+                  type: 'button',
+                  text: '删除',
+                  on: { click: removeNote },
+                }),
+              ])
+            );
+          }
+          card.appendChild(head);
+          card.appendChild(contentNode);
+          card.appendChild(metaNode);
+        }
+
+        function showEdit() {
+          var editTitle = input('text', { maxlength: '120', value: note.title });
+          var editContent = textareaEl({ maxlength: '20000', class: 'input note-editor' });
+          editContent.value = note.content || '';
+          var saveButton = el('button', { class: 'btn primary', type: 'submit', text: '保存' });
+          var cancelButton = el('button', {
+            class: 'btn',
+            type: 'button',
+            text: '取消',
+            on: { click: showView },
+          });
+          var form = el('form', { class: 'note-edit' }, [
+            field('标题', editTitle),
+            field('内容', editContent),
+            el('div', { class: 'form-actions' }, [saveButton, cancelButton]),
+          ]);
+          form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            var nextTitle = editTitle.value.trim();
+            if (!nextTitle) {
+              toast('请填写笔记标题', true);
+              editTitle.focus();
+              return;
+            }
+            setBusy(saveButton, true, '保存中…');
+            api('/api/libraries/' + libraryId + '/notes/' + note.id, {
+              method: 'PUT',
+              json: { title: nextTitle, content: editContent.value },
+            })
+              .then(function (data) {
+                var updated = (data && data.note) || note;
+                notes = notes.map(function (item) {
+                  return item.id === note.id ? updated : item;
+                });
+                renderNotes();
+                toast('笔记已更新');
+              })
+              .catch(function (err) {
+                toast(err.message, true);
+                setBusy(saveButton, false);
+              });
+          });
+          clear(card);
+          card.appendChild(form);
+          editTitle.focus();
+        }
+
+        showView();
+        return card;
+      }
+
+      function renderNotes() {
+        clear(notesList);
+        if (!notes.length) {
+          notesList.appendChild(
+            el('div', {
+              class: 'empty',
+              text: '还没有笔记。把小组讨论、灵感或评审意见记在这里。',
+            })
+          );
+          return;
+        }
+        notes.forEach(function (note) {
+          notesList.appendChild(noteCard(note));
+        });
+      }
+
+      var noteTitleInput = input('text', {
+        maxlength: '120',
+        placeholder: '笔记标题（≤120 字）',
+        required: true,
+      });
+      var noteContentInput = textareaEl({
+        maxlength: '20000',
+        placeholder: '记录讨论、灵感、评审意见…（≤20000 字）',
+      });
+      var noteSubmit = el('button', { class: 'btn primary', type: 'submit', text: '保存笔记' });
+      var noteForm = el('form', { class: 'card glow-card note-form-card' }, [
+        el('div', { class: 'section-head' }, [el('h2', { text: '写新笔记' })]),
+        field('标题', noteTitleInput),
+        field('内容', noteContentInput),
+        el('div', { class: 'form-actions' }, [noteSubmit]),
+      ]);
+      noteForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var title = noteTitleInput.value.trim();
+        if (!title) {
+          toast('请填写笔记标题', true);
+          noteTitleInput.focus();
+          return;
+        }
+        setBusy(noteSubmit, true, '保存中…');
+        api('/api/libraries/' + libraryId + '/notes', {
+          method: 'POST',
+          json: { title: title, content: noteContentInput.value },
+        })
+          .then(function (data) {
+            var createdNote = data && data.note;
+            if (!createdNote) return load();
+            notes = [createdNote].concat(notes);
+            noteTitleInput.value = '';
+            noteContentInput.value = '';
+            notesMeta.textContent = notes.length + ' 篇笔记';
+            renderNotes();
+            toast('笔记已保存');
+            return null;
+          })
+          .catch(function (err) {
+            toast(err.message, true);
+          })
+          .then(function () {
+            setBusy(noteSubmit, false);
+          });
+      });
+
+      body.appendChild(
+        el('section', { class: 'section' }, [
+          el('div', { class: 'section-head' }, [el('h2', { text: '笔记' }), notesMeta]),
+          noteForm,
+          notesList,
+        ])
+      );
+      renderNotes();
+
+      /* -------- 网盘链接（成员可发；发布者 / owner / admin 可删） -------- */
+      var linksMeta = el('span', { class: 'meta', text: links.length + ' 条链接' });
+      var linksHolder = el('div', { class: 'link-list' });
+
+      function canManageLink(link) {
+        return link.uploader_id === user.id || isOwner || user.role === 'admin';
+      }
+
+      function renderLinks() {
+        clear(linksHolder);
+        if (!links.length) {
+          linksHolder.appendChild(
+            el('div', {
+              class: 'empty',
+              text: '还没有网盘链接。把素材网盘地址贴进来，团队成员就能直接打开。',
+            })
+          );
+          return;
+        }
+        var rows = links.map(function (link) {
+          var actions = el('div', { class: 'row-actions' });
+          actions.appendChild(
+            el('a', {
+              class: 'btn sm',
+              href: link.url,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              text: '打开',
+            })
+          );
+          if (canManageLink(link)) {
+            var deleteButton = el('button', {
+              class: 'btn sm danger',
+              type: 'button',
+              text: '删除',
+            });
+            deleteButton.addEventListener('click', function () {
+              if (!window.confirm('确定删除链接「' + link.title + '」？')) return;
+              setBusy(deleteButton, true, '删除中…');
+              api('/api/libraries/' + libraryId + '/links/' + link.id, { method: 'DELETE' })
+                .then(function () {
+                  links = links.filter(function (item) {
+                    return item.id !== link.id;
+                  });
+                  linksMeta.textContent = links.length + ' 条链接';
+                  renderLinks();
+                  toast('链接已删除');
+                })
+                .catch(function (err) {
+                  toast(err.message, true);
+                  setBusy(deleteButton, false);
+                });
+            });
+            actions.appendChild(deleteButton);
+          }
+          return [
+            cell(el('span', { class: 'link-title', text: link.title }), 'wrap'),
+            cell(
+              el('a', {
+                class: 'link-url',
+                href: link.url,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                text: link.url,
+              }),
+              'wrap'
+            ),
+            cell(link.note || '—', 'wrap'),
+            cell(link.uploader || '—'),
+            cell(formatDate(link.created_at), 'nowrap'),
+            cell([actions], 'nowrap'),
+          ];
+        });
+        linksHolder.appendChild(
+          buildTable(['标题', '链接', '备注', '发布者', '添加时间', '操作'], rows, '还没有网盘链接')
+        );
+      }
+
+      var linkTitleInput = input('text', {
+        maxlength: '120',
+        placeholder: '例如：拍摄素材原片（百度网盘）',
+        required: true,
+      });
+      var linkUrlInput = input('url', {
+        maxlength: '2048',
+        placeholder: 'https://pan.baidu.com/s/...',
+        required: true,
+      });
+      var linkNoteInput = input('text', {
+        maxlength: '500',
+        placeholder: '提取码 / 有效期 / 用途（可选）',
+      });
+      var linkSubmit = el('button', { class: 'btn primary', type: 'submit', text: '添加链接' });
+      var linkForm = el('form', { class: 'card glow-card note-form-card' }, [
+        el('div', { class: 'section-head' }, [el('h2', { text: '分享网盘链接' })]),
+        el('div', { class: 'form-row' }, [
+          field('标题', linkTitleInput),
+          field('链接', linkUrlInput),
+        ]),
+        field('备注', linkNoteInput),
+        el('div', { class: 'form-actions' }, [linkSubmit]),
+      ]);
+      linkForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var title = linkTitleInput.value.trim();
+        var url = linkUrlInput.value.trim();
+        var note = linkNoteInput.value.trim();
+        if (!title) {
+          toast('请填写链接标题', true);
+          linkTitleInput.focus();
+          return;
+        }
+        if (!/^https?:\/\//i.test(url)) {
+          toast('链接需以 http:// 或 https:// 开头', true);
+          linkUrlInput.focus();
+          return;
+        }
+        setBusy(linkSubmit, true, '添加中…');
+        api('/api/libraries/' + libraryId + '/links', {
+          method: 'POST',
+          json: { title: title, url: url, note: note },
+        })
+          .then(function (data) {
+            var createdLink = data && data.link;
+            if (!createdLink) return load();
+            links = [createdLink].concat(links);
+            linkTitleInput.value = '';
+            linkUrlInput.value = '';
+            linkNoteInput.value = '';
+            linksMeta.textContent = links.length + ' 条链接';
+            renderLinks();
+            toast('链接已添加');
+            return null;
+          })
+          .catch(function (err) {
+            toast(err.message, true);
+          })
+          .then(function () {
+            setBusy(linkSubmit, false);
+          });
+      });
+
+      body.appendChild(
+        el('section', { class: 'section' }, [
+          el('div', { class: 'section-head' }, [el('h2', { text: '网盘链接' }), linksMeta]),
+          linkForm,
+          linksHolder,
+        ])
+      );
+      renderLinks();
+
       /* -------- 文件 -------- */
       var transferProgress = progressPanel({ idleLabel: '传输进度' });
       var downloading = false;
@@ -1299,6 +1702,11 @@
         ]),
         el('div', { class: 'upload-controls' }, [fileInput, uploadButton]),
       ]);
+      fileInput.addEventListener('change', function () {
+        if (fileInput.files && fileInput.files.length && !guardFileSize(fileInput.files[0])) {
+          fileInput.value = '';
+        }
+      });
       uploadForm.addEventListener('submit', function (event) {
         event.preventDefault();
         if (!fileInput.files || !fileInput.files.length) {
@@ -1306,6 +1714,11 @@
           return;
         }
         var file = fileInput.files[0];
+        // 客户端硬性拦截 >512MB：不发起请求，服务端 multer 上限仍兜底。
+        if (!guardFileSize(file)) {
+          fileInput.value = '';
+          return;
+        }
         var formData = new FormData();
         formData.append('file', file);
 
@@ -1448,6 +1861,11 @@
     });
     var categorySelect = selectEl(CATEGORIES, { id: 'subCategory', required: true });
     var fileInput = el('input', { type: 'file', id: 'subFile', class: 'input file-input' });
+    fileInput.addEventListener('change', function () {
+      if (fileInput.files && fileInput.files.length && !guardFileSize(fileInput.files[0])) {
+        fileInput.value = '';
+      }
+    });
     var descInput = textareaEl({
       id: 'subDesc',
       maxlength: '2000',
@@ -1543,16 +1961,22 @@
       formData.append('title', title);
       formData.append('description', description);
       formData.append('category', category);
-      var hasFile = Boolean(fileInput.files && fileInput.files.length);
-      if (hasFile) {
-        formData.append('file', fileInput.files[0]);
+      var selectedFile =
+        fileInput.files && fileInput.files.length ? fileInput.files[0] : null;
+      // 客户端硬性拦截 >512MB：附件不进入请求体，服务端 multer 上限仍兜底。
+      if (selectedFile && !guardFileSize(selectedFile)) {
+        fileInput.value = '';
+        return;
+      }
+      if (selectedFile) {
+        formData.append('file', selectedFile);
       }
 
       setBusy(submitButton, true, '提交中…');
       submitProgress.update({
-        label: hasFile ? '正在上传附件并提交…' : '正在提交作品…',
-        ratio: hasFile ? 0 : null,
-        meta: hasFile ? '0% · ' + formatBytes(fileInput.files[0].size) : '',
+        label: selectedFile ? '正在上传附件并提交…' : '正在提交作品…',
+        ratio: selectedFile ? 0 : null,
+        meta: selectedFile ? '0% · ' + formatBytes(selectedFile.size) : '',
       });
 
       uploadWithProgress('/api/submissions', formData, function (loaded, total) {
@@ -1606,14 +2030,28 @@
     body.appendChild(
       el('div', { class: 'page-head' }, [
         el('div', null, [
-          el('h1', { text: '管理审核' }),
-          el('p', { class: 'welcome-lead', text: '审核新注册账号，查看平台全部作品提交。' }),
+          el('h1', { text: '管理后台' }),
+          el('p', {
+            class: 'welcome-lead',
+            text: '用户审核、全部作品提交与所有共享库集中在一个后台，用顶部 Tab 切换。',
+          }),
         ]),
         el('div', { class: 'head-actions' }, [
           el('a', { class: 'btn sm', href: '/', text: '返回仪表盘' }),
         ]),
       ])
     );
+
+    var ADMIN_TABS = [
+      { key: 'users', label: '用户审核' },
+      { key: 'submissions', label: '全部提交' },
+      { key: 'libraries', label: '所有库' },
+    ];
+    var tabBar = el('div', { class: 'tabs admin-tabs', role: 'tablist' });
+    var tabButtons = {};
+    var panels = {};
+    var loadedTabs = {};
+    var activeTab = 'users';
 
     var usersHolder = el('div', { id: 'adminUsers' }, [el('div', { class: 'loading', text: '加载中…' })]);
     var submissionsHolder = el('div', { id: 'adminSubmissions' }, [
@@ -1622,6 +2060,35 @@
     var librariesHolder = el('div', { id: 'adminLibraries' }, [
       el('div', { class: 'loading', text: '加载中…' }),
     ]);
+
+    /* -------- Tab 1：用户审核（内部再按状态筛选） -------- */
+    var statusTabs = [
+      { key: 'pending', label: '待审核' },
+      { key: 'active', label: '已通过' },
+      { key: 'rejected', label: '已拒绝' },
+      { key: 'all', label: '全部' },
+    ];
+    var activeStatus = 'pending';
+    var statusTabBar = el('div', { class: 'tabs admin-subtabs' });
+    var statusTabButtons = {};
+    statusTabs.forEach(function (tab) {
+      var button = el('button', {
+        class: 'tab' + (tab.key === activeStatus ? ' active' : ''),
+        type: 'button',
+        text: tab.label,
+      });
+      button.addEventListener('click', function () {
+        activeStatus = tab.key;
+        Object.keys(statusTabButtons).forEach(function (key) {
+          statusTabButtons[key].classList.toggle('active', key === activeStatus);
+        });
+        loadUsers();
+      });
+      statusTabButtons[tab.key] = button;
+      statusTabBar.appendChild(button);
+    });
+
+    /* -------- Tab 3：所有库 + 跨库邀请成员 -------- */
     var librarySelect = el('select', { id: 'adminLibSelect', class: 'input' });
     var inviteUserInput = input('text', {
       id: 'adminInviteUser',
@@ -1635,54 +2102,41 @@
       inviteUserButton,
     ]);
 
-    var statusTabs = [
-      { key: 'pending', label: '待审核' },
-      { key: 'active', label: '已通过' },
-      { key: 'rejected', label: '已拒绝' },
-      { key: 'all', label: '全部' },
-    ];
-    var activeStatus = 'pending';
-    var tabBar = el('div', { class: 'tabs' });
-    var tabButtons = {};
-
-    statusTabs.forEach(function (tab) {
-      var button = el('button', {
-        class: 'tab' + (tab.key === activeStatus ? ' active' : ''),
+    function refreshButton(onClick) {
+      return el('button', {
+        class: 'btn sm',
         type: 'button',
-        text: tab.label,
+        text: '刷新',
+        on: { click: onClick },
       });
-      button.addEventListener('click', function () {
-        activeStatus = tab.key;
-        Object.keys(tabButtons).forEach(function (key) {
-          tabButtons[key].classList.toggle('active', key === activeStatus);
-        });
-        loadUsers();
-      });
-      tabButtons[tab.key] = button;
-      tabBar.appendChild(button);
-    });
+    }
 
-    body.appendChild(
-      el('section', { class: 'section' }, [
-        el('div', { class: 'section-head' }, [el('h2', { text: '用户审核' })]),
-        tabBar,
-        usersHolder,
-      ])
-    );
-    body.appendChild(
-      el('section', { class: 'section' }, [
+    var panelUsers = el('section', { class: 'admin-panel', id: 'adminPanelUsers', hidden: true }, [
+      el('div', { class: 'section-head' }, [
+        el('h2', { text: '用户审核' }),
+        refreshButton(loadUsers),
+      ]),
+      statusTabBar,
+      usersHolder,
+    ]);
+    var panelSubmissions = el(
+      'section',
+      { class: 'admin-panel', id: 'adminPanelSubmissions', hidden: true },
+      [
         el('div', { class: 'section-head' }, [
-          el('h2', { text: '共享库' }),
-          el('button', {
-            class: 'btn sm',
-            type: 'button',
-            text: '刷新',
-            on: {
-              click: function () {
-                loadAdminLibraries();
-              },
-            },
-          }),
+          el('h2', { text: '全部提交' }),
+          refreshButton(loadSubmissions),
+        ]),
+        submissionsHolder,
+      ]
+    );
+    var panelLibraries = el(
+      'section',
+      { class: 'admin-panel', id: 'adminPanelLibraries', hidden: true },
+      [
+        el('div', { class: 'section-head' }, [
+          el('h2', { text: '所有库' }),
+          refreshButton(loadAdminLibraries),
         ]),
         el('div', { class: 'card glow-card admin-invite-card' }, [
           el('p', {
@@ -1692,26 +2146,61 @@
           inviteLibraryForm,
         ]),
         librariesHolder,
-      ])
+      ]
     );
-    body.appendChild(
-      el('section', { class: 'section' }, [
-        el('div', { class: 'section-head' }, [
-          el('h2', { text: '全部作品提交' }),
-          el('button', {
-            class: 'btn sm',
-            type: 'button',
-            text: '刷新',
-            on: {
-              click: function () {
-                loadSubmissions();
-              },
-            },
-          }),
-        ]),
-        submissionsHolder,
-      ])
-    );
+    panels = {
+      users: panelUsers,
+      submissions: panelSubmissions,
+      libraries: panelLibraries,
+    };
+
+    ADMIN_TABS.forEach(function (tab) {
+      var button = el('button', {
+        class: 'tab' + (tab.key === activeTab ? ' active' : ''),
+        type: 'button',
+        text: tab.label,
+        role: 'tab',
+      });
+      button.addEventListener('click', function () {
+        switchTab(tab.key);
+      });
+      tabButtons[tab.key] = button;
+      tabBar.appendChild(button);
+    });
+
+    function loadTab(key) {
+      if (key === 'users') return loadUsers();
+      if (key === 'submissions') return loadSubmissions();
+      if (key === 'libraries') return loadAdminLibraries();
+      return Promise.resolve();
+    }
+
+    function switchTab(key) {
+      if (!panels[key]) return;
+      activeTab = key;
+      Object.keys(tabButtons).forEach(function (name) {
+        var isActive = name === activeTab;
+        tabButtons[name].classList.toggle('active', isActive);
+        tabButtons[name].setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+      Object.keys(panels).forEach(function (name) {
+        panels[name].hidden = name !== activeTab;
+      });
+      try {
+        window.history.replaceState(null, '', '#' + activeTab);
+      } catch (err) {
+        /* 某些内嵌环境不允许改 history，忽略 */
+      }
+      if (!loadedTabs[key]) {
+        loadedTabs[key] = true;
+        loadTab(key);
+      }
+    }
+
+    body.appendChild(tabBar);
+    body.appendChild(panelUsers);
+    body.appendChild(panelSubmissions);
+    body.appendChild(panelLibraries);
 
     function statusBadge(status) {
       var map = {
@@ -1960,7 +2449,11 @@
       }
     }
 
-    await Promise.all([loadUsers(), loadAdminLibraries(), loadSubmissions()]);
+    var initialTab = String(window.location.hash || '').replace(/^#/, '');
+    if (initialTab !== 'users' && initialTab !== 'submissions' && initialTab !== 'libraries') {
+      initialTab = 'users';
+    }
+    switchTab(initialTab);
   }
 
   /* ============================== 路由 ============================== */
