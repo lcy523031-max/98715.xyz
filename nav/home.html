@@ -1012,7 +1012,8 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
 
   /* ---------------- 拉取总后台公开资料 ---------------- */
   var DEFAULT_NICKNAME = 'Yang';
-  var DEFAULT_AVATAR = 'assets/avatar.jpg';
+  /* 未在总后台设置头像时，直接显示昵称首字母（不请求不存在的图片，避免 404） */
+  var DEFAULT_AVATAR = '';
 
   function applyProfile(data) {
     var nickname = (data && typeof data.nickname === 'string' && data.nickname.trim())
