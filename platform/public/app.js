@@ -2,7 +2,8 @@
 
 /**
  * 98715 · 影像节提交平台 — 前端逻辑（原生 JS，无框架）。
- * 所有动态文本一律通过 textContent / createTextNode 写入，避免 XSS。
+ * 所有动态文本一律通过 textContent / createTextNode 写入，避免 XSS；
+ * 唯一例外：/guide/:id 把服务端已净化（lib/sanitize.js）的 content_html 写入 .md-content。
  */
 (function () {
   'use strict';
@@ -881,6 +882,14 @@
     var body = $('#pageBody');
     clear(body);
 
+    /* -------- 平台公告（无公告时整块隐藏） -------- */
+    var announcementSlot = el('div', {
+      class: 'announce-section',
+      id: 'announceList',
+      hidden: true,
+    });
+    body.appendChild(announcementSlot);
+
     body.appendChild(
       el('div', { class: 'page-head' }, [
         el('div', null, [
@@ -1081,6 +1090,40 @@
       }
     }
 
+    /** 仪表盘顶部公告：只在有 active 公告时显示整块。 */
+    async function loadAnnouncements() {
+      var holder = $('#announceList');
+      if (!holder) return;
+      try {
+        var data = await api('/api/announcements');
+        var announcements = data.announcements || [];
+        clear(holder);
+        if (!announcements.length) {
+          holder.hidden = true;
+          return;
+        }
+        holder.hidden = false;
+        holder.appendChild(
+          el('div', { class: 'section-head' }, [el('h2', { text: '影像协公告' })])
+        );
+        var list = el('div', { class: 'announce-list' });
+        announcements.forEach(function (item) {
+          list.appendChild(
+            el('article', { class: 'card announce-card' }, [
+              el('p', { class: 'announce-content', text: item.content }),
+              el('div', { class: 'announce-foot' }, [
+                el('span', { class: 'meta', text: formatDate(item.created_at) }),
+              ]),
+            ])
+          );
+        });
+        holder.appendChild(list);
+      } catch (err) {
+        // 公告加载失败不阻塞仪表盘主体，整块保持隐藏。
+        holder.hidden = true;
+      }
+    }
+
     createForm.addEventListener('submit', async function (event) {
       event.preventDefault();
       var name = nameInput.value.trim();
@@ -1144,7 +1187,7 @@
       }
     });
 
-    await Promise.all([loadLibraries(), loadSubmissions()]);
+    await Promise.all([loadAnnouncements(), loadLibraries(), loadSubmissions()]);
   }
 
   /* ============================== 库详情页 ============================== */
@@ -2116,6 +2159,120 @@
     await loadMine();
   }
 
+  /* ============================== 使用教程 ============================== */
+
+  /**
+   * /guide        → 教程列表
+   * /guide/:id    → 单篇教程（正文由服务端渲染并白名单净化，前端只负责展示）
+   */
+  async function pageGuide() {
+    var user = await boot('guide');
+    if (!user) return;
+
+    var body = $('#pageBody');
+    clear(body);
+
+    var detailMatch = /^\/guide\/(\d+)\/?$/.exec(window.location.pathname);
+    if (detailMatch) {
+      await renderGuideDetail(body, Number(detailMatch[1]));
+      return;
+    }
+    await renderGuideList(body);
+  }
+
+  async function renderGuideList(body) {
+    body.appendChild(
+      el('div', { class: 'page-head' }, [
+        el('div', null, [
+          el('h1', { text: '使用教程' }),
+          el('p', {
+            class: 'welcome-lead',
+            text: '由管理员维护的影像节使用说明，提交作品前先看这里。',
+          }),
+        ]),
+        el('div', { class: 'head-actions' }, [
+          el('a', { class: 'btn sm', href: '/', text: '返回仪表盘' }),
+        ]),
+      ])
+    );
+
+    var holder = el('div', { class: 'guide-list' }, [
+      el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    body.appendChild(holder);
+
+    try {
+      var data = await api('/api/guides');
+      var guides = data.guides || [];
+      clear(holder);
+      if (!guides.length) {
+        holder.appendChild(el('div', { class: 'empty', text: '管理员还没有发布教程。' }));
+        return;
+      }
+      guides.forEach(function (guide) {
+        holder.appendChild(
+          el('a', { class: 'card glow-card guide-card', href: '/guide/' + guide.id }, [
+            el('h3', { text: guide.title }),
+            el('p', { class: 'guide-excerpt', text: guide.excerpt || '点击查看详细内容' }),
+            el('div', { class: 'guide-foot' }, [
+              el('span', { class: 'meta', text: '更新于 ' + formatDate(guide.updated_at) }),
+              el('span', { class: 'btn sm', text: '阅读' }),
+            ]),
+          ])
+        );
+      });
+    } catch (err) {
+      clear(holder);
+      holder.appendChild(errorBlock(err));
+    }
+  }
+
+  async function renderGuideDetail(body, guideId) {
+    var titleNode = el('h1', { text: '教程' });
+    var metaNode = el('p', { class: 'welcome-lead' });
+    body.appendChild(
+      el('div', { class: 'page-head' }, [
+        el('div', null, [titleNode, metaNode]),
+        el('div', { class: 'head-actions' }, [
+          el('a', { class: 'btn sm', href: '/guide', text: '返回教程列表' }),
+          el('a', { class: 'btn sm', href: '/', text: '返回仪表盘' }),
+        ]),
+      ])
+    );
+
+    var holder = el('div', { class: 'guide-detail' }, [
+      el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    body.appendChild(holder);
+
+    try {
+      var data = await api('/api/guides/' + guideId);
+      var guide = data.guide || {};
+      titleNode.textContent = guide.title || '教程';
+      metaNode.textContent = '更新于 ' + formatDate(guide.updated_at);
+      clear(holder);
+      // content_html 已在服务端经过 marked + 白名单净化，直接写入展示容器。
+      var content = el('article', { class: 'card md-content' });
+      content.innerHTML = typeof guide.content_html === 'string' ? guide.content_html : '';
+      holder.appendChild(content);
+    } catch (err) {
+      clear(holder);
+      if (err instanceof ApiError && err.status === 404) {
+        holder.appendChild(
+          el('div', { class: 'card notice-card' }, [
+            el('h1', { text: '教程不存在' }),
+            el('p', { text: '该教程可能已被管理员删除。' }),
+            el('div', { class: 'notice-actions' }, [
+              el('a', { class: 'btn primary', href: '/guide', text: '返回教程列表' }),
+            ]),
+          ])
+        );
+        return;
+      }
+      holder.appendChild(errorBlock(err));
+    }
+  }
+
   /* ============================== 管理后台 ============================== */
 
   async function pageAdmin() {
@@ -2145,6 +2302,8 @@
       { key: 'submissions', label: '全部提交' },
       { key: 'libraries', label: '所有库' },
       { key: 'resets', label: '密码找回' },
+      { key: 'announcements', label: '平台公告' },
+      { key: 'guides', label: '使用教程' },
     ];
     var tabBar = el('div', { class: 'tabs admin-tabs', role: 'tablist' });
     var tabButtons = {};
@@ -2157,6 +2316,12 @@
       el('div', { class: 'loading', text: '加载中…' }),
     ]);
     var librariesHolder = el('div', { id: 'adminLibraries' }, [
+      el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    var announcementsHolder = el('div', { id: 'adminAnnouncements' }, [
+      el('div', { class: 'loading', text: '加载中…' }),
+    ]);
+    var guidesHolder = el('div', { id: 'adminGuides' }, [
       el('div', { class: 'loading', text: '加载中…' }),
     ]);
 
@@ -2294,11 +2459,106 @@
       ]
     );
 
+    /* -------- Tab 5：平台公告 -------- */
+    var announcementInput = textareaEl({
+      id: 'adminAnnounceContent',
+      rows: '3',
+      maxlength: '2000',
+      placeholder: '例如：本届影像节作品提交截止时间为 12 月 20 日 24:00。',
+      required: true,
+    });
+    var publishAnnouncementButton = el('button', {
+      class: 'btn primary',
+      type: 'submit',
+      text: '发布公告',
+    });
+    var announcementForm = el('form', { class: 'card glow-card admin-content-form' }, [
+      el('div', { class: 'section-head' }, [el('h2', { text: '发布新公告' })]),
+      el('p', {
+        class: 'hint',
+        text: '公告会立即显示在所有已审核用户的仪表盘顶部；可随时停用或删除。',
+      }),
+      field('公告内容（≤2000 字）', announcementInput),
+      el('div', { class: 'form-actions' }, [publishAnnouncementButton]),
+    ]);
+    var panelAnnouncements = el(
+      'section',
+      { class: 'admin-panel', id: 'adminPanelAnnouncements', hidden: true },
+      [
+        el('div', { class: 'section-head' }, [
+          el('h2', { text: '平台公告' }),
+          refreshButton(loadAnnouncementsAdmin),
+        ]),
+        announcementForm,
+        announcementsHolder,
+      ]
+    );
+
+    /* -------- Tab 6：使用教程（新建 / 编辑共用一套表单） -------- */
+    var guideFormTitle = el('h2', { text: '新建教程' });
+    var guideTitleInput = input('text', {
+      id: 'adminGuideTitle',
+      maxlength: '120',
+      placeholder: '例如：如何提交作品',
+      required: true,
+    });
+    var guideSortInput = input('number', {
+      id: 'adminGuideSort',
+      step: '1',
+      value: '0',
+      placeholder: '0',
+    });
+    var guideContentInput = textareaEl({
+      id: 'adminGuideContent',
+      class: 'input note-editor guide-editor',
+      rows: '12',
+      maxlength: '50000',
+      placeholder:
+        '支持 Markdown：# 标题、- 列表、**加粗**、`代码`、[链接](https://example.com)、表格等。',
+    });
+    var guideSubmitButton = el('button', {
+      class: 'btn primary',
+      type: 'submit',
+      text: '新建教程',
+    });
+    var guideCancelButton = el('button', {
+      class: 'btn',
+      type: 'button',
+      text: '取消编辑',
+      hidden: true,
+    });
+    var editingGuideId = null;
+    var guideFormCard = el('form', { class: 'card glow-card admin-content-form' }, [
+      el('div', { class: 'section-head' }, [guideFormTitle]),
+      el('p', {
+        class: 'hint',
+        text: '正文用 Markdown 编写；保存后用户在 /guide 页面看到的是服务端渲染并净化过的内容。',
+      }),
+      field('教程标题（≤120 字）', guideTitleInput),
+      field('排序（数字越小越靠前）', guideSortInput),
+      field('正文（Markdown，≤50000 字）', guideContentInput),
+      el('div', { class: 'form-actions' }, [guideSubmitButton, guideCancelButton]),
+    ]);
+    var panelGuides = el(
+      'section',
+      { class: 'admin-panel', id: 'adminPanelGuides', hidden: true },
+      [
+        el('div', { class: 'section-head' }, [
+          el('h2', { text: '使用教程' }),
+          refreshButton(loadGuidesAdmin),
+        ]),
+        guideFormCard,
+        guidesHolder,
+      ]
+    );
+
     panels = {
       users: panelUsers,
       submissions: panelSubmissions,
       libraries: panelLibraries,
       resets: panelResets,
+      announcements: panelAnnouncements,
+      guides: panelGuides,
     };
 
     ADMIN_TABS.forEach(function (tab) {
@@ -2320,6 +2580,8 @@
       if (key === 'submissions') return loadSubmissions();
       if (key === 'libraries') return loadAdminLibraries();
       if (key === 'resets') return loadResets();
+      if (key === 'announcements') return loadAnnouncementsAdmin();
+      if (key === 'guides') return loadGuidesAdmin();
       return Promise.resolve();
     }
 
@@ -2350,6 +2612,8 @@
     body.appendChild(panelSubmissions);
     body.appendChild(panelLibraries);
     body.appendChild(panelResets);
+    body.appendChild(panelAnnouncements);
+    body.appendChild(panelGuides);
 
     function statusBadge(status) {
       var map = {
@@ -2685,6 +2949,254 @@
       document.body.appendChild(overlay);
     }
 
+    /* -------- Tab 5：平台公告 -------- */
+    async function loadAnnouncementsAdmin() {
+      var holder = $('#adminAnnouncements');
+      if (!holder) return;
+      try {
+        var data = await api('/api/admin/announcements');
+        var announcements = data.announcements || [];
+        clear(holder);
+        if (!announcements.length) {
+          holder.appendChild(el('div', { class: 'empty', text: '还没有发布过公告' }));
+          return;
+        }
+
+        var rows = announcements.map(function (item) {
+          var toggleButton = el('button', {
+            class: 'btn sm',
+            type: 'button',
+            text: item.active ? '停用' : '启用',
+          });
+          toggleButton.addEventListener('click', async function () {
+            setBusy(toggleButton, true, '处理中…');
+            try {
+              await api('/api/admin/announcements/' + item.id, {
+                method: 'PUT',
+                json: { active: !item.active },
+              });
+              toast(item.active ? '公告已停用' : '公告已启用');
+              await loadAnnouncementsAdmin();
+            } catch (err) {
+              toast(err.message, true);
+              setBusy(toggleButton, false);
+            }
+          });
+
+          var deleteButton = el('button', {
+            class: 'btn sm ghost danger',
+            type: 'button',
+            text: '删除',
+          });
+          deleteButton.addEventListener('click', async function () {
+            if (!window.confirm('确定删除这条公告？删除后不可恢复。')) return;
+            setBusy(deleteButton, true, '删除中…');
+            try {
+              await api('/api/admin/announcements/' + item.id, { method: 'DELETE' });
+              toast('已删除公告');
+              await loadAnnouncementsAdmin();
+            } catch (err) {
+              toast(err.message, true);
+              setBusy(deleteButton, false);
+            }
+          });
+
+          return [
+            cell(el('div', { class: 'cell-clamp', text: String(item.content) }), 'wrap'),
+            cell([
+              el('span', {
+                class: 'badge' + (item.active ? ' ok' : ''),
+                text: item.active ? '展示中' : '已停用',
+              }),
+            ]),
+            cell(formatDate(item.created_at), 'nowrap'),
+            cell(formatDate(item.updated_at), 'nowrap'),
+            cell(el('div', { class: 'row-actions' }, [toggleButton, deleteButton]), 'nowrap'),
+          ];
+        });
+
+        holder.appendChild(
+          buildTable(['内容', '状态', '创建时间', '更新时间', '操作'], rows, '还没有发布过公告')
+        );
+      } catch (err) {
+        clear(holder);
+        holder.appendChild(errorBlock(err));
+      }
+    }
+
+    announcementForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var content = announcementInput.value.trim();
+      if (!content) {
+        toast('请输入公告内容', true);
+        announcementInput.focus();
+        return;
+      }
+      if (content.length > 2000) {
+        toast('公告内容最多 2000 个字符', true);
+        return;
+      }
+      setBusy(publishAnnouncementButton, true, '发布中…');
+      try {
+        await api('/api/admin/announcements', { method: 'POST', json: { content: content } });
+        announcementInput.value = '';
+        toast('公告已发布');
+        await loadAnnouncementsAdmin();
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setBusy(publishAnnouncementButton, false);
+      }
+    });
+
+    /* -------- Tab 6：使用教程 -------- */
+    function guidePreview(text) {
+      var plain = String(text || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!plain) return '—';
+      return plain.length > 60 ? plain.slice(0, 60) + '…' : plain;
+    }
+
+    function resetGuideForm() {
+      editingGuideId = null;
+      guideFormTitle.textContent = '新建教程';
+      guideTitleInput.value = '';
+      guideSortInput.value = '0';
+      guideContentInput.value = '';
+      guideSubmitButton.textContent = '新建教程';
+      guideCancelButton.hidden = true;
+    }
+
+    function startEditGuide(guide) {
+      editingGuideId = guide.id;
+      guideFormTitle.textContent = '编辑教程';
+      guideTitleInput.value = guide.title || '';
+      guideSortInput.value = String(
+        guide.sort_order === undefined || guide.sort_order === null ? 0 : guide.sort_order
+      );
+      guideContentInput.value = guide.content || '';
+      guideSubmitButton.textContent = '保存修改';
+      guideCancelButton.hidden = false;
+      if (typeof guideFormCard.scrollIntoView === 'function') {
+        guideFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      guideTitleInput.focus();
+    }
+
+    async function loadGuidesAdmin() {
+      var holder = $('#adminGuides');
+      if (!holder) return;
+      try {
+        var data = await api('/api/admin/guides');
+        var guides = data.guides || [];
+        clear(holder);
+        if (!guides.length) {
+          holder.appendChild(el('div', { class: 'empty', text: '还没有教程' }));
+          return;
+        }
+
+        var rows = guides.map(function (item) {
+          var editButton = el('button', {
+            class: 'btn sm',
+            type: 'button',
+            text: '编辑',
+          });
+          editButton.addEventListener('click', function () {
+            startEditGuide(item);
+          });
+
+          var deleteButton = el('button', {
+            class: 'btn sm ghost danger',
+            type: 'button',
+            text: '删除',
+          });
+          deleteButton.addEventListener('click', async function () {
+            if (!window.confirm('确定删除教程「' + item.title + '」？')) return;
+            setBusy(deleteButton, true, '删除中…');
+            try {
+              await api('/api/admin/guides/' + item.id, { method: 'DELETE' });
+              toast('已删除教程');
+              if (editingGuideId === item.id) resetGuideForm();
+              await loadGuidesAdmin();
+            } catch (err) {
+              toast(err.message, true);
+              setBusy(deleteButton, false);
+            }
+          });
+
+          return [
+            cell(
+              [
+                el('div', { text: item.title }),
+                el('div', { class: 'hint', text: guidePreview(item.content) }),
+              ],
+              'wrap'
+            ),
+            cell(String(item.sort_order)),
+            cell(formatDate(item.updated_at), 'nowrap'),
+            cell(el('div', { class: 'row-actions' }, [editButton, deleteButton]), 'nowrap'),
+          ];
+        });
+
+        holder.appendChild(buildTable(['标题', '排序', '更新时间', '操作'], rows, '还没有教程'));
+      } catch (err) {
+        clear(holder);
+        holder.appendChild(errorBlock(err));
+      }
+    }
+
+    guideFormCard.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var title = guideTitleInput.value.trim();
+      var content = guideContentInput.value;
+      var sortOrderText = guideSortInput.value.trim();
+
+      if (!title) {
+        toast('请填写教程标题', true);
+        guideTitleInput.focus();
+        return;
+      }
+      if (title.length > 120) {
+        toast('教程标题最多 120 个字符', true);
+        return;
+      }
+      if (content.length > 50000) {
+        toast('教程正文最多 50000 个字符', true);
+        return;
+      }
+
+      var sortOrder = Number(sortOrderText === '' ? 0 : sortOrderText);
+      if (!isFinite(sortOrder) || Math.floor(sortOrder) !== sortOrder) {
+        toast('排序需填写整数', true);
+        guideSortInput.focus();
+        return;
+      }
+
+      var payload = { title: title, content: content, sort_order: sortOrder };
+      var isEditing = editingGuideId !== null;
+      setBusy(guideSubmitButton, true, isEditing ? '保存中…' : '创建中…');
+      try {
+        if (isEditing) {
+          await api('/api/admin/guides/' + editingGuideId, { method: 'PUT', json: payload });
+          toast('教程已更新');
+        } else {
+          await api('/api/admin/guides', { method: 'POST', json: payload });
+          toast('教程已创建');
+        }
+        resetGuideForm();
+        await loadGuidesAdmin();
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setBusy(guideSubmitButton, false);
+        guideSubmitButton.textContent = editingGuideId === null ? '新建教程' : '保存修改';
+      }
+    });
+
+    guideCancelButton.addEventListener('click', function () {
+      resetGuideForm();
+    });
 
     async function loadSubmissions() {
       var holder = $('#adminSubmissions');
@@ -2730,7 +3242,11 @@
     }
 
     var initialTab = String(window.location.hash || '').replace(/^#/, '');
-    if (initialTab !== 'users' && initialTab !== 'submissions' && initialTab !== 'libraries') {
+    if (
+      !ADMIN_TABS.some(function (tab) {
+        return tab.key === initialTab;
+      })
+    ) {
       initialTab = 'users';
     }
     switchTab(initialTab);
@@ -2745,6 +3261,7 @@
     dashboard: pageDashboard,
     library: pageLibrary,
     submit: pageSubmit,
+    guide: pageGuide,
     admin: pageAdmin,
   };
 

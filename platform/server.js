@@ -20,6 +20,8 @@ const adminRouter = require('./routes/admin');
 const librariesRouter = require('./routes/libraries');
 const submissionsRouter = require('./routes/submissions');
 const passwordReset = require('./routes/password-reset');
+const announcements = require('./routes/announcements');
+const guides = require('./routes/guides');
 
 const PORT = Number(process.env.PORT || 3002);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -42,7 +44,7 @@ app.use(
         baseUri: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:'],
+        imgSrc: ["'self'", 'data:', 'https:'], // 教程正文允许引用 https 图片（http 会被浏览器按混合内容拦截）
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -68,7 +70,11 @@ app.use(originCheck);
 app.use('/api/auth', passwordReset.publicRouter); // 找回密码（公开接口，先挂）
 app.use('/api/auth', authRouter);
 app.use('/api/admin', passwordReset.adminRouter); // 找回密码（管理员接口，先挂）
+app.use('/api/admin', announcements.adminRouter); // 平台公告（管理员）
+app.use('/api/admin', guides.adminRouter); // 使用教程（管理员）
 app.use('/api/admin', adminRouter);
+app.use('/api', announcements.publicRouter); // 平台公告（已审核用户）
+app.use('/api', guides.publicRouter); // 使用教程（已审核用户）
 app.use('/api/libraries', librariesRouter);
 app.use('/api/submissions', submissionsRouter);
 app.use('/api', (req, res) => {
@@ -89,6 +95,8 @@ app.get('/login', sendPage('login.html'));
 app.get('/register', sendPage('register.html'));
 app.get('/forgot', sendPage('forgot.html'));
 app.get('/submit', sendPage('submit.html'));
+app.get('/guide', sendPage('guide.html'));
+app.get('/guide/:id', sendPage('guide.html'));
 app.get('/admin', sendPage('admin.html'));
 app.get('/library/:id', sendPage('library.html'));
 

@@ -3,6 +3,8 @@
 /**
  * 数据库初始化：首次启动自动创建 data/ 与 data/uploads/ 目录并建表。
  * SQLite 文件：platform/data/platform.db；上传文件：platform/data/uploads/
+ *
+ * 可用 PLATFORM_DATA_DIR 覆盖数据目录（自测脚本用它指向临时目录，避免污染本地数据）。
  */
 
 const fs = require('fs');
@@ -10,7 +12,9 @@ const path = require('path');
 const Database = require('better-sqlite3');
 const { generateUniqueInviteCode } = require('./lib/invite');
 
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.PLATFORM_DATA_DIR
+  ? path.resolve(process.env.PLATFORM_DATA_DIR)
+  : path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const DB_PATH = path.join(DATA_DIR, 'platform.db');
 const SUBMISSIONS_DIR = path.join(UPLOADS_DIR, 'submissions');
@@ -118,6 +122,25 @@ db.exec(`
     FOREIGN KEY (uploader_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  -- 平台公告（影像协公告）：管理员发布，所有已审核用户可见；active=0 即停用
+  CREATE TABLE IF NOT EXISTS platform_announcements (
+    id         INTEGER PRIMARY KEY,
+    content    TEXT NOT NULL,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT,
+    updated_at TEXT
+  );
+
+  -- 使用教程：管理员维护，content 存 Markdown，服务端渲染时再净化
+  CREATE TABLE IF NOT EXISTS platform_guides (
+    id         INTEGER PRIMARY KEY,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT,
+    updated_at TEXT
+  );
+
   -- 密码重置申请：用户提交 → 管理员生成一次性重置码 → 用户凭码改密
   CREATE TABLE IF NOT EXISTS password_resets (
     id          INTEGER PRIMARY KEY,
@@ -145,6 +168,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_links_library    ON library_links (library_id);
   CREATE INDEX IF NOT EXISTS idx_pwreset_status   ON password_resets (status, created_at);
   CREATE INDEX IF NOT EXISTS idx_pwreset_user     ON password_resets (user_id);
+  CREATE INDEX IF NOT EXISTS idx_pa_active        ON platform_announcements (active);
+  CREATE INDEX IF NOT EXISTS idx_pg_sort          ON platform_guides (sort_order, id);
 `);
 
 // 迁移：为已存在的 sessions 表补 ua_hash 列

@@ -1,7 +1,8 @@
 # 98715 影像节提交平台（panel.98715.xyz）
 
-个人门户 98715.xyz 的「影像节提交平台」：注册审核、登录、团队共享库（文件 / 笔记 / 网盘链接）、作品提交与统一管理后台。
-纯 Node.js（Express 4 + better-sqlite3）+ 多页静态前端（原生 fetch），无前端框架。
+个人门户 98715.xyz 的「影像节提交平台」：注册审核、登录、团队共享库（文件 / 笔记 / 网盘链接）、作品提交、
+影像协公告、使用教程与统一管理后台。
+纯 Node.js（Express 4 + better-sqlite3 + marked）+ 多页静态前端（原生 fetch），无前端框架。
 
 ## 环境要求
 
@@ -28,6 +29,9 @@ npm start          # = node server.js
 ```bash
 PORT=3002 HOST=127.0.0.1 npm start
 ```
+
+另：`PLATFORM_DATA_DIR=/path/to/data` 可覆盖数据目录（默认 `platform/data`；`npm run test:content`
+自测脚本用它指向系统临时目录，避免污染本地数据）。
 
 ## 创建管理员
 
@@ -65,6 +69,8 @@ npm run seed-admin
 7. 多位成员在同一库内共享文件：成员都可上传/下载，删除需为上传者或库所有者
 8. 库内「笔记」：成员都可写文字笔记；「网盘链接」：成员都可分享 http(s) 网盘地址
 9. `/submit` 提交作品（标题 / 描述 / 分类 + 可选附件）
+10. `/` 仪表盘顶部显示管理员发布的「影像协公告」（有展示中公告时）；`/guide` 查看管理员维护的使用教程
+11. 管理员在 `/admin` 的「平台公告」「使用教程」Tab 维护公告与教程（教程正文用 Markdown）
 
 待审核（pending）与被拒绝（rejected）的账号登录后只能看到等待提示，无法访问其他任何数据（前端提示 + 后端 403 双重限制）。
 
@@ -164,20 +170,24 @@ platform/
 │   ├── security.js        # 同源校验、登录注册限流、输入校验、HttpError
 │   ├── files.js           # 上传白名单、512MB 限制、随机存储名、路径校验、SHA-256、RFC5987
 │   ├── invite.js          # 库邀请码：生成 / 规范化 / 格式校验 / 唯一性
+│   ├── sanitize.js        # 教程正文：marked 渲染 + HTML 白名单净化（v1.3）
 │   └── library-members.js # 库成员写入（库路由与管理员路由共用）
 ├── routes/
 │   ├── auth.js            # 注册 / 登录 / 退出 / me
 │   ├── admin.js           # 用户审核、全部提交、全部共享库、跨库邀请成员
+│   ├── announcements.js   # 平台公告：公开列表 + 管理员 CRUD（v1.3）
+│   ├── guides.js          # 使用教程：公开列表/详情 + 管理员 CRUD（v1.3）
 │   ├── libraries.js       # 库、邀请码、成员、笔记、网盘链接、文件上传下载删除
 │   └── submissions.js     # 我的提交、提交作品、删除提交
 ├── scripts/
 │   ├── seed-admin.js      # 创建/更新管理员
-│   └── smoke-test.js      # 本地接口冒烟测试（邀请码 / 权限 / 上传下载 / 笔记 / 网盘链接）
+│   ├── smoke-test.js      # 本地接口冒烟测试（邀请码 / 权限 / 上传下载 / 笔记 / 网盘链接）
+│   └── test-content-features.js # 公告/教程/净化器自测（自动起 3312 端口被测服务）
 ├── public/                # express.static 托管的多页前端
 │   ├── app.css            # = shared/design.css + 平台扩展 + 聚能环视觉增强
 │   ├── app.js             # 原生 JS：API 封装、XHR 上传进度、流式下载进度、页面逻辑
 │   ├── theme.js           # 亮/暗主题（localStorage + prefers-color-scheme）
-│   ├── login.html / register.html / index.html / library.html / submit.html / admin.html
+│   ├── login.html / register.html / index.html / library.html / submit.html / guide.html / admin.html
 │   └── favicon.svg
 ├── data/                  # 运行时自动创建（数据库 + 上传文件），已 gitignore
 └── README.md
@@ -199,6 +209,14 @@ platform/
 | GET | `/api/admin/libraries` | 管理员；全部库（owner 名、成员数、文件数、邀请码） |
 | POST | `/api/admin/libraries/:id/members` | 管理员；`{username}` 邀请用户加入任意库（无需是成员） |
 | GET | `/api/admin/submissions` | 管理员；全部提交（含提交者用户名） |
+| GET | `/api/admin/announcements` | 管理员；全部公告（含停用） |
+| POST | `/api/admin/announcements` | 管理员；`{content}`，必填且 ≤2000 字，创建后默认 `active=1` |
+| PUT | `/api/admin/announcements/:id` | 管理员；`{content?, active?}` 更新内容 / 启用停用 |
+| DELETE | `/api/admin/announcements/:id` | 管理员；删除公告 |
+| GET | `/api/admin/guides` | 管理员；全部教程（含正文 Markdown） |
+| POST | `/api/admin/guides` | 管理员；`{title, content, sort_order?}`，标题 ≤120 字必填、正文 ≤50000 |
+| PUT | `/api/admin/guides/:id` | 管理员；`{title?, content?, sort_order?}` 部分更新 |
+| DELETE | `/api/admin/guides/:id` | 管理员；删除教程 |
 | GET | `/api/libraries` | 我的库（owner/member），含成员数、文件数 |
 | POST | `/api/libraries` | `{name,description}` → 创建并把自己设为 owner，自动生成邀请码 |
 | POST | `/api/libraries/join` | `{code}` → 已审核用户凭邀请码加入（role=member）；无效 404 / 已加入 409 |
@@ -220,6 +238,9 @@ platform/
 | GET | `/api/submissions` | 我的提交 |
 | POST | `/api/submissions` | multipart：`title/description/category` + 可选 `file` |
 | DELETE | `/api/submissions/:id` | 删除我的提交（连带附件） |
+| GET | `/api/announcements` | 已审核用户；`{announcements}` 仅 `active=1`，按 `created_at` 倒序 |
+| GET | `/api/guides` | 已审核用户；`{guides}` 按 `sort_order, id` 升序，只返回摘要不返回正文全文 |
+| GET | `/api/guides/:id` | 已审核用户；单篇教程，含 Markdown `content` 与净化后的 `content_html` |
 
 ## 页面
 
@@ -227,17 +248,19 @@ platform/
 | --- | --- |
 | `/login` | 登录 |
 | `/register` | 注册（成功后显示「注册成功，等待管理员审核」） |
-| `/` | 仪表盘：新建库、凭邀请码加入库、我的提交、欢迎语；未审核只显示等待提示 |
+| `/` | 仪表盘：影像协公告（有 active 公告时显示在顶部）、新建库、凭邀请码加入库、我的提交、欢迎语；未审核只显示等待提示 |
 | `/library/:id` | 库详情：邀请码（owner/admin，可复制/重新生成）、成员管理、笔记、网盘链接、文件上传/下载/删除（带进度） |
 | `/submit` | 提交作品表单（附件上传带进度，>512MB 客户端拦截）+ 我的提交 |
-| `/admin` | 统一管理后台：顶部 Tab 切换「用户审核」「全部提交」「所有库」（所有库内可跨库邀请成员） |
+| `/guide` | 使用教程列表（按 sort_order 排序，显示摘要与更新时间） |
+| `/guide/:id` | 教程详情：服务端渲染 + 净化后的 Markdown 正文 |
+| `/admin` | 统一管理后台：顶部 6 个 Tab 切换「用户审核」「全部提交」「所有库」「密码找回」「平台公告」「使用教程」（所有库内可跨库邀请成员） |
 
 未登录访问受保护页面会跳转 `/login`（前端 `GET /api/auth/me` 401 判断）。
 
 ## 安全设计
 
-- `helmet` 安全响应头 + 显式 CSP（`script-src 'self'`、`object-src 'none'`、`frame-ancestors 'none'`），
-  前端无内联脚本、无内联样式、不打包第三方前端库
+- `helmet` 安全响应头 + 显式 CSP（`script-src 'self'`、`object-src 'none'`、`frame-ancestors 'none'`，
+  `img-src 'self' data: https:` 允许教程正文引用 https 图片），前端无内联脚本、无内联样式、不打包第三方前端库
 - 会话：`__Host-sid` cookie（`Secure` + `HttpOnly` + `SameSite=Lax` + `Path=/`，会话绑定 UA 指纹），
   DB 只存 `sha256(token)`，7 天过期；`app.set('trust proxy', 1)`
 - 登录（15 分钟 10 次失败）与注册（每小时 10 次）限流
@@ -248,7 +271,11 @@ platform/
 - 邀请码：8 位随机码（去掉易混淆字符），服务端规范化 + 正则校验，DB `UNIQUE` 约束兜底；
   `invite_code` 只对 owner / 管理员输出，普通成员拿不到
 - 所有 SQL 使用 better-sqlite3 参数化语句；用户输入统一长度/格式校验
-- 前端所有动态文本通过 `textContent` 写入（无 `innerHTML` 拼接），防 XSS
+- 前端动态文本统一通过 `textContent` 写入；唯一例外是教程详情页把服务端返回的
+  `content_html`（已经过 `lib/sanitize.js` 白名单净化）写入 `.md-content` 容器，原始 Markdown
+  永远不直接进 DOM
+- 教程正文净化：marked 渲染后按白名单过滤标签/属性（见下文「使用教程与净化规则」），
+  网页端不执行任何教程内的脚本或内联样式
 - 权限逐接口校验：未登录 401；pending/rejected 403；非库成员 403；非 owner 的管理操作 403；
   管理员跨库操作单独走「库存在性 + 管理员角色」校验，不放宽普通成员权限
 
@@ -317,6 +344,78 @@ CREATE INDEX IF NOT EXISTS idx_links_library ON library_links (library_id);
 删除库时两张表随 `ON DELETE CASCADE` 级联清理；笔记/链接的读写权限在路由层按
 「库成员 → 作者/所有者/管理员」逐接口校验。
 
+## 平台公告（v1.3）
+
+管理员在 `/admin` →「平台公告」发布影像协公告，所有已审核用户的仪表盘（`/`）顶部会显示
+展示中的公告；没有展示中的公告时整块隐藏。
+
+- **数据表**：`platform_announcements`（`active=1` 展示，`active=0` 停用）
+- **公开接口**：`GET /api/announcements`（`requireActive`）→ 仅 `active=1`，按 `created_at DESC, id DESC`
+- **管理员接口**（`requireAdmin`，挂 `/api/admin`）：
+  - `GET /api/admin/announcements`：全部（含停用）
+  - `POST /api/admin/announcements`：`{content}`，必填且 ≤2000 字，默认 `active=1`
+  - `PUT /api/admin/announcements/:id`：`{content?, active?}`，只传 `active` 即开关；两个都不传 400
+  - `DELETE /api/admin/announcements/:id`
+- **前端**：仪表盘顶部「影像协公告」区块（多条按新建在前、`white-space: pre-wrap` 保留换行）；
+  后台 Tab 为「列表 + 新增表单 + 启用/停用 + 删除」，状态用 `.badge`（展示中 / 已停用）标识
+
+## 使用教程与净化规则（v1.3）
+
+管理员在 `/admin` →「使用教程」用 Markdown 编写教程（标题、正文、排序），用户端 `/guide`
+查看列表、`/guide/:id` 查看渲染后的单篇正文。
+
+- **数据表**：`platform_guides`，列表按 `sort_order ASC, id ASC`
+- **公开接口**（`requireActive`）：
+  - `GET /api/guides`：`{guides:[{id,title,sort_order,updated_at,excerpt}]}`，**不返回正文全文**
+    （`excerpt` 为服务端去 Markdown 后的 120 字摘要）
+  - `GET /api/guides/:id`：`{guide:{id,title,content,content_html,...}}`，`content_html` 为
+    `marked` 渲染 + 白名单净化后的 HTML
+- **管理员接口**（`requireAdmin`，挂 `/api/admin`）：`GET/POST/PUT/DELETE /api/admin/guides`
+  - 标题 ≤120 字必填；正文 ≤50000 字符（可空）；`sort_order` 为整数（-1000000 ~ 1000000，默认 0）
+  - `PUT` 支持 `{title?, content?, sort_order?}` 部分更新
+- **渲染流程**：`lib/sanitize.js` 的 `renderMarkdown()` = `marked.parse()` → `sanitizeHtml()`，
+  只在服务端执行；前端把 `content_html` 写入 `.md-content` 容器展示
+- **净化白名单（收紧版）**：
+  - 允许标签：`p / br / h1–h4 / ul / ol / li / strong / em / code / pre / blockquote /
+    a / table / thead / tbody / tr / th / td / img`；其余标签（`div/span/h5/h6/hr/del/input` 等）
+    丢弃标签、保留文字
+  - 危险容器 `script / style / iframe / object / embed / svg / math / template / noscript /
+    textarea / title / xmp / plaintext` 连同内部内容整体移除；HTML 注释 / DOCTYPE / CDATA 丢弃
+  - 属性只保留 `a[href]`、`a[title]`、`img[src]`、`img[alt]`、`img[title]`；
+    `onclick` 等事件属性、`style`、`class`、`id` 一律丢弃
+  - `a[href]` 只允许 `http://` / `https://`；`img[src]` 只允许 `http://` / `https://` 或
+    `/uploads/` 开头（含 `..` 的拒绝）；`javascript:`、`data:`、协议相对 `//…` 一律丢弃
+  - 外链自动补 `target="_blank" rel="nofollow noopener noreferrer"`；属性值统一 HTML 转义
+  - 教程内的 Markdown 表格、代码块、引用可正常渲染；CSP `img-src` 放行 `https:` 以便正文图片显示
+    （http 图片会被浏览器按混合内容拦截）
+
+## 表结构变更（v1.3）
+
+「平台公告」与「使用教程」两张表（`db.js` 中 `CREATE TABLE IF NOT EXISTS`，老库启动自动建表，
+无需手工迁移）：
+
+```sql
+CREATE TABLE IF NOT EXISTS platform_announcements (
+  id         INTEGER PRIMARY KEY,
+  content    TEXT NOT NULL,              -- ≤2000 字符（应用层校验）
+  active     INTEGER NOT NULL DEFAULT 1, -- 1 展示 / 0 停用
+  created_at TEXT,
+  updated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS platform_guides (
+  id         INTEGER PRIMARY KEY,
+  title      TEXT NOT NULL,              -- ≤120 字符
+  content    TEXT NOT NULL DEFAULT '',   -- Markdown，≤50000 字符
+  sort_order INTEGER DEFAULT 0,          -- 升序排序，默认 0
+  created_at TEXT,
+  updated_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_pa_active ON platform_announcements (active);
+CREATE INDEX IF NOT EXISTS idx_pg_sort   ON platform_guides (sort_order, id);
+```
+
 ## UI 改版（聚能环风格）
 
 按项目根 `DESIGN.md` 的方向改造 `platform/public/app.css` 与页面结构，保留原有亮/暗主题与全部功能：
@@ -351,6 +450,20 @@ npm run smoke                 # 默认连 http://127.0.0.1:3002
 笔记增删改查与长度边界 → 网盘链接校验与删除权限 等 **87 项断言**；脚本会自动清理测试库，
 重复运行前重启服务即可重置内存限流。
 
+公告 / 教程 / 净化器自测（自带被测服务，不需要另开终端，也不需要 seed 管理员）：
+
+```bash
+cd platform
+npm run test:content       # = node scripts/test-content-features.js
+```
+
+脚本会先跑 `lib/sanitize.js` 的净化器单元用例，再用临时数据目录
+（`PLATFORM_DATA_DIR`，系统临时目录下）在 `127.0.0.1:3312` 起一个隔离的测试服务，
+自动创建临时管理员并走一遍：公告 CRUD 与 active 开关、教程 CRUD 与排序、Markdown 渲染 +
+`<script>/<style>/onclick/javascript:/data:` 净化、权限隔离（未登录 401 / pending 403 /
+普通用户访问管理员接口 403）、`/guide` 页面路由等 **105 项断言**；结束后关闭服务并删除临时数据目录，
+**不会读写 `platform/data` 下的本地/线上数据库**。
+
 
 ## 依赖安装备注
 
@@ -369,3 +482,6 @@ npm install
 `npm install-scripts approve better-sqlite3` 后重新 `npm install`（Node 20 自带的
 npm 10 无此限制）。`node_modules/` 与 `data/` 已加入 .gitignore，不要跨平台复制
 `node_modules`（原生模块与操作系统/Node 版本绑定），部署时在目标机器重新安装。
+
+v1.3 新增的 `marked`（`^12.0.2`，纯 JS、兼容 Node 20）由 `npm install` 自动安装，无需额外系统依赖。
+
