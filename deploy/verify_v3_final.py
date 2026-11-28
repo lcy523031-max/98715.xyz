@@ -83,11 +83,16 @@ record('管理后台-所有库', s == 200, f"HTTP {s} {len(J(b).get('libraries',
 
 s, b = call('GET', '/admin')
 record('管理后台页面可访问', s == 200, f'HTTP {s}')
-low = b.lower()
-record('  页面含 Tab 结构', 'tab' in low, 'found' if 'tab' in low else 'missing')
-record('  含用户审核', '用户审核' in b or 'users' in low, 'found')
-record('  含全部提交', '提交' in b, 'found')
-record('  含所有库', '库' in b, 'found')
+
+# Tab 由 app.js 动态渲染，需检查 JS 而非静态 HTML
+s, js = call('GET', '/app.js')
+low = js.lower()
+record('app.js 可加载', s == 200, f'HTTP {s} {len(js)} bytes')
+record('  含三个 Tab 定义', '用户审核' in js and '全部提交' in js and '所有库' in js, 'found')
+record('  含 Tab 容器渲染', 'admin-tabs' in low or "class: 'tabs" in js, 'found')
+record('  含 Tab 切换逻辑', 'activeTab' in js, 'found')
+record('  含 512MB 上传校验', '512' in js and ('guardFileSize' in js or 'file.size' in js), 'found')
+record('  含建库后跳转详情页', 'library/' in js and ('location.assign' in js or 'location.href' in js), 'found')
 
 s, _ = call('DELETE', f'/api/libraries/{lid}')
 record('清理测试库', s in (200, 204), f'HTTP {s}')
