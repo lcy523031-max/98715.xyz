@@ -93,10 +93,14 @@ app.use(originGuard);
 app.use(express.json({ limit: '200kb' }));
 app.use(express.urlencoded({ extended: false, limit: '200kb' }));
 
-// API 响应不缓存（上传文件与音乐文件是长缓存静态资源，跳过）
+// 缓存策略：公开只读接口短缓存 30 秒（Cloudflare 边缘缓存，减少回源海外）；
+// 写接口（登录/设置/上传等）不缓存；静态文件（头像/音乐）走长缓存。
 app.use(BASE, (req, res, next) => {
   if (req.path.startsWith('/uploads/') || req.path.startsWith('/music-files/')) return next();
-  res.setHeader('Cache-Control', 'no-store');
+  const publicReadonly =
+    req.method === 'GET' &&
+    (req.path === '/public' || req.path === '/music' || req.path === '/stats');
+  res.setHeader('Cache-Control', publicReadonly ? 'public, max-age=30, s-maxage=30' : 'no-store');
   next();
 });
 
