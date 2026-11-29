@@ -109,13 +109,13 @@
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ track_index: current }),
+        body: JSON.stringify({ track_index: current, current_time: audio.currentTime || 0 }),
         keepalive: true,
       }).catch(function () {});
     } catch (e) {}
   }
 
-  function load(i) {
+  function load(i, seekTime) {
     if (i < 0 || i >= tracks.length) return;
     current = i;
     var t = tracks[current];
@@ -136,6 +136,14 @@
     progressBar.style.width = '0%';
     renderList();
     preloadNext();
+    // 跨页面续播：seek 到上次播放的秒数
+    if (seekTime > 0) {
+      var doSeek = function () {
+        try { audio.currentTime = seekTime; } catch (e) {}
+        audio.removeEventListener('loadedmetadata', doSeek);
+      };
+      audio.addEventListener('loadedmetadata', doSeek);
+    }
     if (reported) reportState();
   }
 
@@ -204,15 +212,20 @@
         tracks = (data && Array.isArray(data.music)) ? data.music : [];
         if (!tracks.length) return;
         player.hidden = false;
-        // 读取上次播放的曲目（跨子域名同步）
+        panel.hidden = false; // 每次打开网页默认展开播放器
+        // 读取上次播放的曲目 + 秒数（跨子域名续播）
         return fetch(API + '/player-state', { credentials: 'include', headers: { Accept: 'application/json' } })
           .then(function (res) { if (!res.ok) throw new Error(); return res.json(); })
           .then(function (st) {
             var startIdx = 0;
+            var startTime = 0;
             if (st && typeof st.track_index === 'number' && st.track_index >= 0 && st.track_index < tracks.length) {
               startIdx = st.track_index;
             }
-            load(startIdx);
+            if (st && typeof st.current_time === 'number' && st.current_time > 0) {
+              startTime = st.current_time;
+            }
+            load(startIdx, startTime);
             reported = true;
             audio.muted = true;
             audio.volume = 1;
@@ -222,6 +235,11 @@
       })
       .catch(function () { player.hidden = true; });
   }
+
+  // 定期上报播放进度（每 5 秒），跳转页面时用 keepalive 立即上报
+  setInterval(function () { if (current >= 0) reportState(); }, 5000);
+  window.addEventListener('beforeunload', function () { if (current >= 0) reportState(); });
+  window.addEventListener('pagehide', function () { if (current >= 0) reportState(); });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

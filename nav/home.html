@@ -680,6 +680,26 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
 .stat-col .lbl { margin-top: 6px; font-size: 10px; color: var(--text-3); white-space: nowrap; }
 .stat-empty { padding: 40px 0; text-align: center; color: var(--text-3); font-size: 13px; }
 
+/* ---------- 新闻简报卡片 ---------- */
+.news-card { cursor: default; }
+.news-list { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+.news-loading { padding: 14px 0; text-align: center; color: var(--text-3); font-size: 13px; }
+.news-empty { padding: 14px 0; text-align: center; color: var(--text-3); font-size: 13px; }
+.news-period {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border-radius: 999px;
+  font-size: 11.5px; color: var(--accent);
+  border: 1px solid var(--hairline); background: var(--accent-soft);
+  margin-bottom: 8px;
+}
+.news-title { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+.news-item { display: flex; gap: 10px; padding: 7px 0; }
+.news-item + .news-item { border-top: 1px dashed var(--hairline); }
+.news-item .dot { flex: none; width: 6px; height: 6px; margin-top: 6px; border-radius: 999px; background: var(--accent); }
+.news-item .t { font-size: 13.5px; color: var(--text); font-weight: 600; line-height: 1.5; }
+.news-item .s { font-size: 12.5px; color: var(--text-2); line-height: 1.55; margin-top: 1px; }
+.news-time { margin-top: 8px; font-size: 11.5px; color: var(--text-3); }
+
 /* ---------- 离开本站确认 ---------- */
 .leave-overlay {
   position: fixed; inset: 0; z-index: 100;
@@ -918,11 +938,26 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
       </span>
       <div>
         <h2>访问统计</h2>
-        <p>站点访问数据，点此查看日 / 周 / 月统计与图表。</p>
+        <p>站点访问数据，点此查看日 / 周统计与图表。</p>
       </div>
       <span class="arrow" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
       </span>
+    </div>
+  </section>
+  <!-- 新闻简报卡片 -->
+  <section class="stat-card news-card reveal" id="newsCard">
+    <div class="stat-card-inner">
+      <span class="icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"/></svg>
+      </span>
+      <div>
+        <h2>新闻简报</h2>
+        <p id="newsSub">AI 每日早 / 中 / 晚更新</p>
+      </div>
+    </div>
+    <div class="news-list" id="newsList">
+      <div class="news-loading">加载中…</div>
     </div>
   </section>
 </main>
@@ -947,7 +982,6 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
     <div class="stat-tabs" role="tablist">
       <button class="stat-tab active" type="button" data-range="day">日</button>
       <button class="stat-tab" type="button" data-range="week">周</button>
-      <button class="stat-tab" type="button" data-range="month">月</button>
     </div>
     <div class="stat-summary">
       <div class="stat-summary-item"><span class="num" id="statPv">—</span><span class="label">总访问 PV</span></div>
@@ -1221,6 +1255,45 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
 
   $('year').textContent = new Date().getFullYear();
   loadProfile();
+  loadNews();
+
+  /* ---------------- 新闻简报 ---------------- */
+  function loadNews() {
+    if (!window.fetch) return;
+    var listEl = $('newsList');
+    var subEl = $('newsSub');
+    fetch('/api/portal/news?limit=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { if (!res.ok) throw new Error(); return res.json(); })
+      .then(function (data) {
+        var items = (data && Array.isArray(data.news)) ? data.news : [];
+        if (!items.length) {
+          listEl.innerHTML = '<div class="news-empty">暂无新闻，稍后再来看看</div>';
+          return;
+        }
+        var latest = items[0];
+        var periodLabel = { morning: '早间', noon: '午间', evening: '晚间' }[latest.period] || '';
+        var parsed = null;
+        try { parsed = JSON.parse(latest.content); } catch (e) { parsed = null; }
+        var rows = (parsed && Array.isArray(parsed.items)) ? parsed.items : [];
+        var title = (parsed && parsed.title) || latest.title || '新闻简报';
+        var html = '';
+        if (periodLabel) html += '<span class="news-period">' + periodLabel + ' · AI 生成</span>';
+        html += '<h3 class="news-title">' + title + '</h3>';
+        if (rows.length) {
+          rows.forEach(function (r) {
+            html += '<div class="news-item"><span class="dot" aria-hidden="true"></span><div><div class="t">' + (r.title || '') + '</div><div class="s">' + (r.summary || '') + '</div></div></div>';
+          });
+        } else {
+          html += '<div class="news-empty">内容加载失败</div>';
+        }
+        html += '<div class="news-time">更新于 ' + String(latest.created_at || '').slice(0, 16).replace('T', ' ') + '</div>';
+        listEl.innerHTML = html;
+        if (subEl) subEl.textContent = 'AI 每日早 / 中 / 晚更新 · 内容由 AI 生成，仅供参考';
+      })
+      .catch(function () {
+        listEl.innerHTML = '<div class="news-empty">新闻加载失败</div>';
+      });
+  }
 
   /* ---------------- 访问统计 ---------------- */
   var statOverlay = $('statOverlay');

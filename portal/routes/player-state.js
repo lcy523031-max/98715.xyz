@@ -19,7 +19,7 @@ const express = require('express');
 
 const router = express.Router();
 
-const stateMap = new Map(); // vid -> track_index
+const stateMap = new Map(); // vid -> {track_index, current_time}
 const COOKIE_NAME = 'vid';
 const COOKIE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -40,17 +40,19 @@ function getVid(req, res) {
 
 router.get('/player-state', (req, res) => {
   const vid = getVid(req, res);
-  const trackIndex = stateMap.get(vid) || 0;
-  res.json({ track_index: trackIndex });
+  const st = stateMap.get(vid) || { track_index: 0, current_time: 0 };
+  res.json({ track_index: st.track_index, current_time: st.current_time || 0 });
 });
 
 router.post('/player-state', (req, res) => {
   const vid = getVid(req, res);
   const body = req.body || {};
   const idx = parseInt(body.track_index, 10);
-  if (!Number.isNaN(idx) && idx >= 0 && idx < 1000) {
-    stateMap.set(vid, idx);
-  }
+  const t = parseFloat(body.current_time);
+  const st = stateMap.get(vid) || { track_index: 0, current_time: 0 };
+  if (!Number.isNaN(idx) && idx >= 0 && idx < 1000) st.track_index = idx;
+  if (!Number.isNaN(t) && t >= 0) st.current_time = Math.floor(t);
+  stateMap.set(vid, st);
   res.json({ ok: true });
 });
 

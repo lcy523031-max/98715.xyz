@@ -35,6 +35,7 @@ const announcementsRouter = require('./routes/announcements');
 const musicRoutes = require('./routes/music');
 const statsRouter = require('./routes/stats');
 const playerStateRouter = require('./routes/player-state');
+const newsRoutes = require('./routes/news');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 3003;
@@ -118,6 +119,8 @@ app.use(BASE, musicRoutes.adminRouter);
 app.use(BASE, statsRouter);
 // 播放器状态同步：GET/POST /player-state（公开，跨子域名共享曲目）
 app.use(BASE, playerStateRouter);
+// 新闻简报：GET /news（公开，定时 AI 生成）
+app.use(BASE, newsRoutes.router);
 
 // 播放器共享组件（三站通过各自 nginx 反代 /api/portal 后，用相对路径引用）
 app.get(`${BASE}/player.js`, (req, res) =>
@@ -256,6 +259,8 @@ function start() {
   cleanupExpiredSessions();
   const timer = setInterval(cleanupExpiredSessions, 60 * 60 * 1000);
   timer.unref();
+
+  newsRoutes.startScheduler();
 
   const server = app.listen(PORT, HOST, () => {
     console.log(`[portal] listening on http://${HOST}:${PORT}`);

@@ -97,6 +97,18 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_visits_ts
     ON visits (ts);
+
+  -- 新闻简报：period 为 morning/noon/evening；content 存 JSON（含 items 数组）
+  CREATE TABLE IF NOT EXISTS news (
+    id         INTEGER PRIMARY KEY,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL DEFAULT '',
+    period     TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_news_created
+    ON news (created_at DESC);
 `);
 
 // 迁移：为已存在的 sessions 表补 ua_hash 列（老库升级时）
