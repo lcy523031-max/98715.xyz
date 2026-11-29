@@ -682,23 +682,25 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
 
 /* ---------- 新闻简报卡片 ---------- */
 .news-card { cursor: default; }
-.news-list { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+.news-list { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--hairline); }
 .news-loading { padding: 14px 0; text-align: center; color: var(--text-3); font-size: 13px; }
 .news-empty { padding: 14px 0; text-align: center; color: var(--text-3); font-size: 13px; }
-.news-period {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 10px; border-radius: 999px;
-  font-size: 11.5px; color: var(--accent);
-  border: 1px solid var(--hairline); background: var(--accent-soft);
-  margin-bottom: 8px;
+.news-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 9px 8px; margin: 0 -8px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background 0.2s ease;
 }
-.news-title { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
-.news-item { display: flex; gap: 10px; padding: 7px 0; }
-.news-item + .news-item { border-top: 1px dashed var(--hairline); }
-.news-item .dot { flex: none; width: 6px; height: 6px; margin-top: 6px; border-radius: 999px; background: var(--accent); }
+.news-item:hover { background: var(--accent-soft); }
+.news-item .dot { flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 999px; background: var(--accent); }
+.news-item .n-body { flex: 1; min-width: 0; }
 .news-item .t { font-size: 13.5px; color: var(--text); font-weight: 600; line-height: 1.5; }
-.news-item .s { font-size: 12.5px; color: var(--text-2); line-height: 1.55; margin-top: 1px; }
-.news-time { margin-top: 8px; font-size: 11.5px; color: var(--text-3); }
+.news-item .n-meta { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+.news-item .n-arrow { flex: none; width: 15px; height: 15px; margin-top: 4px; color: var(--text-3); }
+.news-detail { max-width: 520px; }
+.news-detail-title { margin: 0 0 10px; font-size: 1.1rem; font-weight: 700; line-height: 1.5; }
+.news-detail-source { margin: 0 0 6px; font-size: 12.5px; color: var(--text-3); }
 
 /* ---------- 离开本站确认 ---------- */
 .leave-overlay {
@@ -953,7 +955,7 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
       </span>
       <div>
         <h2>新闻简报</h2>
-        <p id="newsSub">AI 每日早 / 中 / 晚更新</p>
+        <p id="newsSub">真实新闻 · 每日早 / 中 / 晚更新</p>
       </div>
     </div>
     <div class="news-list" id="newsList">
@@ -988,6 +990,24 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
       <div class="stat-summary-item"><span class="num" id="statUv">—</span><span class="label">独立访客 UV</span></div>
     </div>
     <div class="stat-chart" id="statChart"></div>
+  </div>
+</div>
+
+<!-- 新闻详情弹窗 -->
+<div class="stat-overlay" id="newsOverlay" hidden>
+  <div class="stat-modal news-detail">
+    <div class="stat-modal-head">
+      <h2>新闻详情</h2>
+      <button class="stat-close" id="newsClose" type="button" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <h3 class="news-detail-title" id="newsDetailTitle"></h3>
+    <p class="news-detail-source" id="newsDetailSource"></p>
+    <div class="leave-actions">
+      <button class="btn" type="button" id="newsCancel">关闭</button>
+      <a class="btn primary" id="newsDetailLink" target="_blank" rel="noopener">阅读原文</a>
+    </div>
   </div>
 </div>
 
@@ -1257,42 +1277,60 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
   loadProfile();
   loadNews();
 
-  /* ---------------- 新闻简报 ---------------- */
+  /* ---------------- 新闻（真实新闻列表 + 详情） ---------------- */
+  var newsCache = [];
   function loadNews() {
     if (!window.fetch) return;
     var listEl = $('newsList');
     var subEl = $('newsSub');
-    fetch('/api/portal/news?limit=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    fetch('/api/portal/news?limit=12', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (res) { if (!res.ok) throw new Error(); return res.json(); })
       .then(function (data) {
         var items = (data && Array.isArray(data.news)) ? data.news : [];
+        newsCache = items;
         if (!items.length) {
           listEl.innerHTML = '<div class="news-empty">暂无新闻，稍后再来看看</div>';
           return;
         }
-        var latest = items[0];
-        var periodLabel = { morning: '早间', noon: '午间', evening: '晚间' }[latest.period] || '';
-        var parsed = null;
-        try { parsed = JSON.parse(latest.content); } catch (e) { parsed = null; }
-        var rows = (parsed && Array.isArray(parsed.items)) ? parsed.items : [];
-        var title = (parsed && parsed.title) || latest.title || '新闻简报';
         var html = '';
-        if (periodLabel) html += '<span class="news-period">' + periodLabel + ' · AI 生成</span>';
-        html += '<h3 class="news-title">' + title + '</h3>';
-        if (rows.length) {
-          rows.forEach(function (r) {
-            html += '<div class="news-item"><span class="dot" aria-hidden="true"></span><div><div class="t">' + (r.title || '') + '</div><div class="s">' + (r.summary || '') + '</div></div></div>';
-          });
-        } else {
-          html += '<div class="news-empty">内容加载失败</div>';
-        }
-        html += '<div class="news-time">更新于 ' + String(latest.created_at || '').slice(0, 16).replace('T', ' ') + '</div>';
+        items.forEach(function (n, i) {
+          var time = String(n.created_at || '').slice(5, 16).replace('T', ' ');
+          html += '<div class="news-item" data-idx="' + i + '">' +
+            '<span class="dot" aria-hidden="true"></span>' +
+            '<div class="n-body"><div class="t">' + (n.title || '') + '</div>' +
+            '<div class="n-meta">' + (n.source || '') + ' · ' + time + '</div></div>' +
+            '<svg class="n-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>' +
+          '</div>';
+        });
         listEl.innerHTML = html;
-        if (subEl) subEl.textContent = 'AI 每日早 / 中 / 晚更新 · 内容由 AI 生成，仅供参考';
+        Array.prototype.forEach.call(listEl.querySelectorAll('.news-item'), function (el) {
+          el.addEventListener('click', function () {
+            var idx = parseInt(el.getAttribute('data-idx'), 10);
+            openNewsDetail(newsCache[idx]);
+          });
+        });
+        if (subEl) subEl.textContent = '真实新闻 · 每日早 / 中 / 晚更新';
       })
       .catch(function () {
         listEl.innerHTML = '<div class="news-empty">新闻加载失败</div>';
       });
+  }
+
+  function openNewsDetail(n) {
+    if (!n) return;
+    $('newsDetailTitle').textContent = n.title || '';
+    $('newsDetailSource').textContent = (n.source || '') + ' · ' + String(n.created_at || '').slice(5, 16).replace('T', ' ');
+    var link = $('newsDetailLink');
+    link.setAttribute('href', n.url || '#');
+    $('newsOverlay').hidden = false;
+  }
+
+  if ($('newsOverlay')) {
+    $('newsClose').addEventListener('click', function () { $('newsOverlay').hidden = true; });
+    $('newsCancel').addEventListener('click', function () { $('newsOverlay').hidden = true; });
+    $('newsOverlay').addEventListener('click', function (e) {
+      if (e.target === $('newsOverlay')) $('newsOverlay').hidden = true;
+    });
   }
 
   /* ---------------- 访问统计 ---------------- */

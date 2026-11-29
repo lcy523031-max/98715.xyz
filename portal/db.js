@@ -98,11 +98,13 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_visits_ts
     ON visits (ts);
 
-  -- 新闻简报：period 为 morning/noon/evening；content 存 JSON（含 items 数组）
+  -- 新闻：每条真实新闻一条记录；source 为来源（thepaper/ithome 等），url 为原文链接
   CREATE TABLE IF NOT EXISTS news (
     id         INTEGER PRIMARY KEY,
     title      TEXT NOT NULL,
-    content    TEXT NOT NULL DEFAULT '',
+    summary    TEXT NOT NULL DEFAULT '',
+    url        TEXT NOT NULL DEFAULT '',
+    source     TEXT NOT NULL DEFAULT '',
     period     TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
@@ -110,6 +112,25 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_news_created
     ON news (created_at DESC);
 `);
+
+// 迁移：旧 news 表（content JSON 简报）→ 新结构（每条真实新闻一条记录，含 url/source）
+const newsCols = db.prepare('PRAGMA table_info(news)').all().map((c) => c.name);
+if (newsCols.length > 0 && !newsCols.includes('url')) {
+  db.exec('DROP TABLE news');
+  db.exec(`
+    CREATE TABLE news (
+      id         INTEGER PRIMARY KEY,
+      title      TEXT NOT NULL,
+      summary    TEXT NOT NULL DEFAULT '',
+      url        TEXT NOT NULL DEFAULT '',
+      source     TEXT NOT NULL DEFAULT '',
+      period     TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX idx_news_created ON news (created_at DESC);
+  `);
+  console.log('[db] 已迁移 news 表到新结构（真实新闻 + 原文链接）');
+}
 
 // 迁移：为已存在的 sessions 表补 ua_hash 列（老库升级时）
 const sessionCols = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name);
