@@ -1,0 +1,103 @@
+version: "3.8"
+
+# 98715.xyz 家用服务器自托管服务套件
+# 宿主机端口 6001-6008 -> FRP 映射到公网 -> nginx 子域名反代 + HTTPS
+# 数据统一放 ./data/，容器名统一，方便 Portainer 管理
+services:
+  # 容器图形化管理
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    restart: unless-stopped
+    ports:
+      - "6001:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data/portainer:/data
+    command: -H unix:///var/run/docker.sock
+
+  # 自建密码管理器（Bitwarden 替代品）
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    ports:
+      - "6002:80"
+    volumes:
+      - ./data/vaultwarden:/data
+    environment:
+      - DOMAIN=https://vault.98715.xyz
+      - SIGNUPS_ALLOWED=true
+      - ADMIN_TOKEN=${VAULT_ADMIN_TOKEN}
+
+  # 文件/照片同步
+  syncthing:
+    image: syncthing/syncthing:latest
+    container_name: syncthing
+    restart: unless-stopped
+    ports:
+      - "6003:8384"
+    volumes:
+      - ./data/syncthing/config:/config
+      - ./data/syncthing/data:/data
+    environment:
+      - PUID=1000
+      - PGID=1000
+
+  # 碎片笔记 / 闪记
+  memos:
+    image: neosmemo/memos:latest
+    container_name: memos
+    restart: unless-stopped
+    ports:
+      - "6004:5230"
+    volumes:
+      - ./data/memos:/var/opt/memos
+
+  # RSS 订阅阅读器
+  miniflux:
+    image: miniflux/miniflux:latest
+    container_name: miniflux
+    restart: unless-stopped
+    ports:
+      - "6005:8080"
+    volumes:
+      - ./data/miniflux:/data
+    environment:
+      - DATABASE_URL=sqlite:///data/miniflux.db
+      - RUN_MIGRATIONS=1
+      - CREATE_ADMIN=1
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+
+  # 稍后阅读 / 书签
+  linkding:
+    image: sissbruecker/linkding:latest
+    container_name: linkding
+    restart: unless-stopped
+    ports:
+      - "6006:9090"
+    volumes:
+      - ./data/linkding:/etc/linkding/data
+    environment:
+      - LD_SUPERUSER_NAME=admin
+      - LD_SUPERUSER_PASSWORD=${ADMIN_PASSWORD}
+
+  # 在线白板（画图 / 流程图）
+  excalidraw:
+    image: excalidraw/excalidraw:latest
+    container_name: excalidraw
+    restart: unless-stopped
+    ports:
+      - "6007:80"
+
+  # 个人首页 Dashboard（聚合所有服务入口）
+  glance:
+    image: glanceapp/glance:latest
+    container_name: glance
+    restart: unless-stopped
+    ports:
+      - "6008:8080"
+    volumes:
+      - ./glance.yml:/app/glance.yml:ro
+      - ./data/glance:/app/data:ro

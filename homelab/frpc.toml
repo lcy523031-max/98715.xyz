@@ -1,0 +1,86 @@
+# 家用服务器 FRP 客户端配置（v0.72.0）
+# 注意：TOML 每个键必须独占一行
+serverAddr = "64.83.41.12"
+serverPort = 7000
+auth.method = "token"
+auth.token = "__FRP_TOKEN__"
+
+# 强制 TLS（与 frps 一致）
+transport.tls.enable = true
+
+# 日志
+log.to = "/var/log/frpc.log"
+log.level = "info"
+log.maxDays = 3
+
+# ===== 已有映射（保留）=====
+[[proxies]]
+name = "ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6000
+
+[[proxies]]
+name = "reserved-6080"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8080
+remotePort = 6080
+
+# ===== 自托管服务映射（公网端口 = 内网端口，均在 6000-6100 内）=====
+[[proxies]]
+name = "portainer"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6001
+remotePort = 6001
+
+[[proxies]]
+name = "vaultwarden"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6002
+remotePort = 6002
+
+[[proxies]]
+name = "syncthing"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6003
+remotePort = 6003
+
+[[proxies]]
+name = "memos"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6004
+remotePort = 6004
+
+[[proxies]]
+name = "miniflux"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6005
+remotePort = 6005
+
+[[proxies]]
+name = "linkding"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6006
+remotePort = 6006
+
+[[proxies]]
+name = "excalidraw"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6007
+remotePort = 6007
+
+[[proxies]]
+name = "glance"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 6008
+remotePort = 6008

@@ -1,0 +1,45 @@
+# Glance 个人导航面板
+pages:
+  - name: Home
+    columns:
+      - size: small
+        widgets:
+          - type: clock
+          - type: greet
+          - type: weather
+            location: Beijing
+            units: metric
+      - size: medium
+        widgets:
+          - type: quick-links
+            links:
+              - title: 密码管理
+                url: https://vault.98715.xyz
+              - title: 文件同步
+                url: https://sync.98715.xyz
+              - title: 笔记
+                url: https://memo.98715.xyz
+              - title: 订阅阅读
+                url: https://rss.98715.xyz
+              - title: 书签
+                url: https://link.98715.xyz
+              - title: 白板
+                url: https://draw.98715.xyz
+              - title: 管理面板
+                url: https://docker.98715.xyz
+              - title: 主站
+                url: https://98715.xyz
+          - type: docker-containers
+      - size: small
+        widgets:
+          - type: system-stats
+            cpu: true
+            memory: true
+            disk: /
+          - type: rss
+            title: 科技新闻
+            feeds:
+              - url: https://www.ithome.com/rss/
+              - url: https://sspai.com/feed
+              - url: https://www.ruanyifeng.com/blog/atom.xml
+            limit: 8
