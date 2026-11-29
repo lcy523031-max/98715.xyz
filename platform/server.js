@@ -114,10 +114,11 @@ app.use((req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
-      '<title>404 · 页面不存在</title><link rel="stylesheet" href="/app.css"></head>' +
+      '<title>404 · 页面不存在</title><link rel="stylesheet" href="/app.css">' +
+      '<link rel="stylesheet" href="/api/portal/player.css"></head>' +
       '<body><main class="container"><div class="card page-404">' +
       '<h1>404</h1><p>页面不存在。</p><p><a class="btn" href="/">返回仪表盘</a></p>' +
-      '</div></main></body></html>'
+      '</div></main><script src="/api/portal/player.js" defer></script></body></html>'
   );
 });
 

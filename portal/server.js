@@ -34,6 +34,7 @@ const settingsRoutes = require('./routes/settings');
 const announcementsRouter = require('./routes/announcements');
 const musicRoutes = require('./routes/music');
 const statsRouter = require('./routes/stats');
+const playerStateRouter = require('./routes/player-state');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 3003;
@@ -115,6 +116,16 @@ app.use(BASE, musicRoutes.publicRouter);
 app.use(BASE, musicRoutes.adminRouter);
 // 访问统计：POST /track + GET /stats（公开）
 app.use(BASE, statsRouter);
+// 播放器状态同步：GET/POST /player-state（公开，跨子域名共享曲目）
+app.use(BASE, playerStateRouter);
+
+// 播放器共享组件（三站通过各自 nginx 反代 /api/portal 后，用相对路径引用）
+app.get(`${BASE}/player.js`, (req, res) =>
+  res.type('application/javascript').sendFile(pagePath('player.js'))
+);
+app.get(`${BASE}/player.css`, (req, res) =>
+  res.type('text/css').sendFile(pagePath('player.css'))
+);
 
 /* --------------------------- 后台页面（登录 / 设置） --------------------- */
 
