@@ -1059,7 +1059,7 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
   </button>
 </div>
-<audio id="mpAudio" preload="none"></audio>
+<audio id="mpAudio" preload="auto"></audio>
 
 <!-- 访问统计弹窗 -->
 <div class="stat-overlay" id="statOverlay" hidden>
@@ -1346,6 +1346,8 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
   var mutedTip = $('mpMutedTip');
   var tracks = [];
   var current = -1;
+  var blobCache = {};   // 预加载缓存 {url: blobUrl}
+  var blobOrder = [];   // 缓存顺序（LRU，最多 3 首）
 
   function fmtTime(sec) {
     if (!isFinite(sec) || sec < 0) sec = 0;
@@ -1393,7 +1395,8 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
     if (i < 0 || i >= tracks.length) return;
     current = i;
     var t = tracks[current];
-    audio.src = t.url;
+    // 优先用已预加载的 blob URL（秒切），否则用原始 URL（首次下载）
+    audio.src = blobCache[t.url] || t.url;
     titleEl.textContent = t.title || '未知曲目';
     artistEl.textContent = t.artist || '';
     if (t.cover) {
@@ -1409,6 +1412,30 @@ a.card:hover .arrow { transform: translate(3px, -3px); color: var(--accent-stron
     durTimeEl.textContent = '0:00';
     progressBar.style.width = '0%';
     renderList();
+    preloadNext();
+  }
+
+  /* 预加载下一首到内存（Blob），切歌时秒切，无需等待下载 */
+  function preloadNext() {
+    if (!window.fetch || !tracks.length) return;
+    var next = (current + 1) % tracks.length;
+    var url = tracks[next].url;
+    if (blobCache[url]) return; // 已缓存
+    fetch(url, { credentials: 'same-origin' })
+      .then(function (res) { if (!res.ok) throw new Error(); return res.blob(); })
+      .then(function (blob) {
+        blobCache[url] = URL.createObjectURL(blob);
+        blobOrder.push(url);
+        // 最多缓存 3 首，释放最旧的，避免占用过多内存
+        while (blobOrder.length > 3) {
+          var old = blobOrder.shift();
+          if (blobCache[old]) {
+            try { URL.revokeObjectURL(blobCache[old]); } catch (e) {}
+            delete blobCache[old];
+          }
+        }
+      })
+      .catch(function () { /* 预加载失败不影响播放，切歌时走原始 URL */ });
   }
 
   audio.addEventListener('loadedmetadata', function () { durTimeEl.textContent = fmtTime(audio.duration); });
